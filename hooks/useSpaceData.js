@@ -15,37 +15,51 @@ async function fetchGalaxies() {
     return res.json();
 }
 
+// Chargement progressif : l'app s'affiche dès que le système solaire est prêt
+// (planètes + astéroïdes). Exoplanètes et galaxies arrivent ensuite en arrière-plan
+// et enrichissent les menus et la galaxie sans bloquer le premier affichage.
 export default function useSpaceData() {
     const [planets, setPlanets] = useState([]);
     const [asteroids, setAsteroids] = useState([]);
     const [exoplanetSystems, setExoplanetSystems] = useState([]);
     const [galaxies, setGalaxies] = useState([]);
-    const [loadingPlanets, setLoadingPlanets] = useState(true);
+    const [loadingSolar, setLoadingSolar] = useState(true);
     const [loadingExo, setLoadingExo] = useState(true);
     const [loadingGalaxies, setLoadingGalaxies] = useState(true);
 
     useEffect(() => {
-        fetchPlanets()
-            .then(setPlanets)
-            .catch(console.error)
-            .finally(() => setLoadingPlanets(false));
+        let cancelled = false;
+        const ifActive = (fn) => (value) => { if (!cancelled) fn(value); };
 
-        fetchAsteroids()
-            .then(setAsteroids)
-            .catch(console.error);
+        Promise.allSettled([
+            fetchPlanets().then(ifActive(setPlanets)),
+            fetchAsteroids().then(ifActive((data) => setAsteroids(Array.isArray(data) ? data : []))),
+        ]).then((results) => {
+            results.forEach((r) => { if (r.status === 'rejected') console.error(r.reason); });
+            if (!cancelled) setLoadingSolar(false);
+        });
 
         fetchExoplanetSystems()
-            .then((data) => setExoplanetSystems(Array.isArray(data) ? data : []))
+            .then(ifActive((data) => setExoplanetSystems(Array.isArray(data) ? data : [])))
             .catch(console.error)
-            .finally(() => setLoadingExo(false));
+            .finally(() => { if (!cancelled) setLoadingExo(false); });
 
         fetchGalaxies()
-            .then((data) => setGalaxies(Array.isArray(data) ? data : []))
+            .then(ifActive((data) => setGalaxies(Array.isArray(data) ? data : [])))
             .catch(console.error)
-            .finally(() => setLoadingGalaxies(false));
+            .finally(() => { if (!cancelled) setLoadingGalaxies(false); });
+
+        return () => { cancelled = true; };
     }, []);
 
-    const loading = loadingPlanets || loadingExo || loadingGalaxies;
-
-    return { planets, asteroids, exoplanetSystems, galaxies, loading, error: null };
+    return {
+        planets,
+        asteroids,
+        exoplanetSystems,
+        galaxies,
+        loading: loadingSolar,
+        loadingExo,
+        loadingGalaxies,
+        error: null,
+    };
 }

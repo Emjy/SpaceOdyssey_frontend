@@ -1,7 +1,26 @@
 import { NextResponse } from 'next/server';
 import { KNOWN_GALAXY_FALLBACKS } from '../../../data/galaxies';
 
-export const revalidate = 900;
+// Catalogue quasi statique : régénéré une fois par jour (ISR), servi depuis le cache sinon.
+export const revalidate = 86400;
+
+const ENRICH_TIMEOUT_MS = 5000;   // une source lente ne bloque pas la régénération
+const ENRICH_CONCURRENCY = 8;     // galaxies enrichies en parallèle
+const MAX_NASA_QUERIES = 3;       // variantes de recherche NASA testées par galaxie
+
+// Exécute fn sur chaque élément avec au plus `limit` appels simultanés.
+async function mapWithConcurrency(items, limit, fn) {
+    const results = new Array(items.length);
+    let next = 0;
+    const worker = async () => {
+        while (next < items.length) {
+            const index = next++;
+            results[index] = await fn(items[index], index);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    return results;
+}
 
 const OPENNGC_TAP_URL = 'https://dc.g-vo.org/tap/sync';
 const NASA_IMAGES_URL = 'https://images-api.nasa.gov/search';
@@ -192,10 +211,13 @@ function hasStrongGalaxyMatch(item, galaxy) {
 }
 
 async function fetchNasaImage(galaxy) {
-    for (const query of buildNasaQueries(galaxy)) {
+    for (const query of buildNasaQueries(galaxy).slice(0, MAX_NASA_QUERIES)) {
         try {
             const url = `${NASA_IMAGES_URL}?q=${encodeURIComponent(query)}&media_type=image`;
-            const res = await fetch(url, { next: { revalidate: 60 * 60 * 24 } });
+            const res = await fetch(url, {
+                next: { revalidate: 60 * 60 * 24 },
+                signal: AbortSignal.timeout(ENRICH_TIMEOUT_MS),
+            });
             if (!res.ok) continue;
 
             const data = await res.json();
@@ -236,6 +258,21 @@ function buildWikipediaTitles(galaxy) {
     return [...new Set(titles.filter(Boolean))];
 }
 
+// Les images « originales » de Wikipédia font souvent plusieurs Mo (jusqu'à 10 000 px).
+// Au-delà de MAX_IMAGE_WIDTH, on demande une miniature Wikimedia à cette largeur.
+const MAX_IMAGE_WIDTH = 1600;
+
+function pickWikipediaImage(data) {
+    const original = data?.originalimage;
+    if (!original?.source) return null;
+    if (!original.width || original.width <= MAX_IMAGE_WIDTH) return original.source;
+    const thumb = data?.thumbnail?.source;
+    if (thumb && /\/\d+px-[^/]+$/.test(thumb)) {
+        return thumb.replace(/\/\d+px-([^/]+)$/, `/${MAX_IMAGE_WIDTH}px-$1`);
+    }
+    return original.source;
+}
+
 function extractStarCount(summary) {
     if (!summary) return null;
     const m = summary.match(/(\d[\d,.]*)[\s ]*(trillion|billion|million)\s*stars?/i);
@@ -249,10 +286,13 @@ async function fetchWikipediaData(galaxy) {
     for (const title of buildWikipediaTitles(galaxy)) {
         try {
             const url = `${WIKIPEDIA_SUMMARY_URL}/${encodeURIComponent(title)}`;
-            const res = await fetch(url, { next: { revalidate: 60 * 60 * 12 } });
+            const res = await fetch(url, {
+                next: { revalidate: 60 * 60 * 12 },
+                signal: AbortSignal.timeout(ENRICH_TIMEOUT_MS),
+            });
             if (!res.ok) continue;
             const data = await res.json();
-            const originalImage = data?.originalimage?.source ?? null;
+            const originalImage = pickWikipediaImage(data);
             const thumbnail = data?.thumbnail?.source ?? null;
             const starCount = extractStarCount(data?.extract ?? data?.description);
             if (originalImage || thumbnail || starCount) return { originalImage, thumbnail, starCount };
@@ -273,7 +313,10 @@ async function fetchNEDData(galaxy) {
     for (const name of names) {
         try {
             const url = `${NED_URL}?name=${encodeURIComponent(name)}`;
-            const res = await fetch(url, { next: { revalidate: 60 * 60 * 24 * 7 } });
+            const res = await fetch(url, {
+                next: { revalidate: 60 * 60 * 24 * 7 },
+                signal: AbortSignal.timeout(ENRICH_TIMEOUT_MS),
+            });
             if (!res.ok) continue;
             const data = await res.json();
             const result = Array.isArray(data?.result) ? data.result[0] : data?.result ?? data;
@@ -366,11 +409,13 @@ export async function GET() {
         galaxies = buildFallbackGalaxies();
     }
 
-    // Enrichissement (image + données externes) limité aux TOP_ENRICHED les plus populaires
-    // pour éviter le timeout de 500 × 3 fetches simultanés
+    // Enrichissement (image + données externes) limité aux TOP_ENRICHED les plus populaires,
+    // avec une concurrence bornée pour ne pas lancer des centaines de requêtes d'un coup.
     const TOP_ENRICHED = 120;
-    const withImages = await Promise.all(
-        galaxies.map(async (galaxy, i) => {
+    const withImages = await mapWithConcurrency(
+        galaxies,
+        ENRICH_CONCURRENCY,
+        async (galaxy, i) => {
             if (i >= TOP_ENRICHED) return galaxy;
             const [wikiData, nasaImage, nedData] = await Promise.all([
                 fetchWikipediaData(galaxy),
@@ -388,7 +433,7 @@ export async function GET() {
                 starCount: wikiData.starCount ?? galaxy.starCount ?? null,
                 massSolarMasses: nedData.massSolarMasses ?? null,
             };
-        })
+        }
     );
 
     return NextResponse.json(withImages);

@@ -98,6 +98,7 @@ const NavigationMenu = memo(({
     asteroids = [],
     moons = [],
     exoplanetSystems = [],
+    loadingExo = false,
     galaxies = [],
     infos,
     selectedMilkyWay,
@@ -214,7 +215,7 @@ const NavigationMenu = memo(({
             meta: 'G2V',
             onClick: () => focusStarSystem('solar'),
         },
-        { id: 'exo-divider', label: `Exoétoiles (${exoplanetSystems.length})`, kind: 'label' },
+        { id: 'exo-divider', label: loadingExo && exoplanetSystems.length === 0 ? 'Exoétoiles (chargement…)' : `Exoétoiles (${exoplanetSystems.length})`, kind: 'label' },
         ...exoplanetSystems.map((sys) => ({
             id: sys.id,
             label: sys.name,
@@ -223,7 +224,7 @@ const NavigationMenu = memo(({
             meta: `${sys.planets.length}p`,
             onClick: () => focusStarSystem(sys.id),
         })),
-    ], [exoplanetSystems, selectedMilkyWay, focusStarSystem]);
+    ], [exoplanetSystems, loadingExo, selectedMilkyWay, focusStarSystem]);
 
     // ── Niveau 3 : Planète / corps ───────────────────────────────────────────
 

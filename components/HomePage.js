@@ -26,7 +26,7 @@ export default function HomePage() {
     const [settingsOpen, setSettingsOpen] = useState(false);
     const settingsRef = useRef(null);
 
-    const { planets, asteroids, exoplanetSystems, galaxies, loading } = useSpaceData();
+    const { planets, asteroids, exoplanetSystems, galaxies, loading, loadingExo } = useSpaceData();
 
     const {
         setFocusOnPlanet,
@@ -155,6 +155,7 @@ export default function HomePage() {
                     showHZ={showHZ}
                     topDownNonce={topDownNonce}
                     sideViewNonce={sideViewNonce}
+                    paused={isCatalog || shouldUseExternalGalaxyHero}
                 />
             </div>
 
@@ -196,6 +197,7 @@ export default function HomePage() {
                 asteroids={asteroids}
                 moons={moons}
                 exoplanetSystems={exoplanetSystems}
+                loadingExo={loadingExo}
                 galaxies={galaxies}
                 infos={infos}
                 selectedMilkyWay={selectedMilkyWay}

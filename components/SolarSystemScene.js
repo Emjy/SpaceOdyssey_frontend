@@ -551,6 +551,39 @@ function makeTrailArc(radius, color = 0xffffff, opacity = 0.4, reversed = false)
     return new THREE.Line(geo, mat);
 }
 
+// Libère la mémoire GPU d'un sous-graphe (géométries, matériaux, textures).
+// Les textures marquées userData.shared (réutilisées ailleurs) sont conservées.
+function disposeObject3D(root) {
+    if (!root) return;
+    const seen = new Set();
+    root.traverse((obj) => {
+        if (obj.geometry && !seen.has(obj.geometry)) {
+            seen.add(obj.geometry);
+            obj.geometry.dispose();
+        }
+        const materials = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+        materials.forEach((mat) => {
+            if (seen.has(mat)) return;
+            seen.add(mat);
+            Object.values(mat).forEach((value) => {
+                if (value?.isTexture && !value.userData?.shared && !seen.has(value)) {
+                    seen.add(value);
+                    value.dispose();
+                }
+            });
+            if (mat.uniforms) {
+                Object.values(mat.uniforms).forEach(({ value }) => {
+                    if (value?.isTexture && !value.userData?.shared && !seen.has(value)) {
+                        seen.add(value);
+                        value.dispose();
+                    }
+                });
+            }
+            mat.dispose();
+        });
+    });
+}
+
 function makeSphere(radius, color, emissive, segments = radius >= 3 ? 64 : radius >= 0.6 ? 48 : radius >= 0.18 ? 32 : 24) {
     const geo = new THREE.SphereGeometry(radius, segments, segments);
     const mat = new THREE.MeshPhongMaterial({
@@ -1181,6 +1214,7 @@ export default function SolarSystemScene({
     focusMoon,
     viewMode = 'orbital',
     catalogSort = 'distance',
+    paused = false,
     focusStarNonce = 0,
     showHZ = true,
     topDownNonce = 0,
@@ -1304,7 +1338,7 @@ export default function SolarSystemScene({
         const dynamicGalaxy = selectedExternalGalaxy ?? getGalaxyBySelection(selectedMilkyWay, galaxies);
         const isExternalGalaxy = !!dynamicGalaxy && dynamicGalaxy.id !== 'milkyway';
 
-        const milkyWayTexture = new THREE.TextureLoader().load('/milkyway_background.png');
+        const milkyWayTexture = new THREE.TextureLoader().load('/milkyway_background.jpg');
         galaxyPlane.material.map = milkyWayTexture;
         galaxyPlane.material.needsUpdate = true;
         galaxyPlane.visible = !isExternalGalaxy;
@@ -1345,9 +1379,41 @@ export default function SolarSystemScene({
         });
     }, [selectedMilkyWay, selectedExternalGalaxy, galaxies]);
 
+    // Construction paresseuse des systèmes exoplanétaires : seul le système actif
+    // existe dans la scène, les autres sont libérés (mémoire GPU + boucle de rendu).
+    const buildExtraSystemRef = useRef(null);
+    const addGalaxyStarMarkerRef = useRef(null);
+    const ensureExtraSystem = useCallback((systemId) => {
+        Object.keys(extraSystemsRef.current).forEach((id) => {
+            if (id === systemId) return;
+            const entry = extraSystemsRef.current[id];
+            entry.root.removeFromParent();
+            disposeObject3D(entry.root);
+            delete extraSystemsRef.current[id];
+        });
+        if (!systemId || systemId === 'solar') return null;
+        if (extraSystemsRef.current[systemId]) return extraSystemsRef.current[systemId];
+        const build = buildExtraSystemRef.current;
+        const sys = allStarSystemsRef.current.find((system) => system.id === systemId);
+        if (!build || !sys) return null;
+        return build(sys);
+    }, []);
+
     useEffect(() => {
         activeStarSystemRef.current = activeStarSystem;
-    }, [activeStarSystem]);
+        ensureExtraSystem(activeStarSystem);
+    }, [activeStarSystem, ensureExtraSystem]);
+
+    // Les systèmes NASA arrivent après le premier rendu : on ajoute leurs marqueurs.
+    useEffect(() => {
+        const addMarker = addGalaxyStarMarkerRef.current;
+        if (addMarker) allStarSystems.forEach(addMarker);
+    }, [allStarSystems]);
+
+    const pausedRef = useRef(paused);
+    useEffect(() => {
+        pausedRef.current = paused;
+    }, [paused]);
 
     useEffect(() => {
         focusStarSystemRef.current = focusStarSystem;
@@ -1817,6 +1883,7 @@ export default function SolarSystemScene({
 
         const starSpriteTexture = makeStarSpriteTexture();
         const selectionRingTex = makeSelectionRingTexture();
+        selectionRingTex.userData.shared = true;
         const HOVER_RING_SIZE = 3.5; // taille fixe en world units — indépendante de la planète
 
         // Étoiles de fond
@@ -2352,7 +2419,7 @@ export default function SolarSystemScene({
             galaxyDisk.add(cloud);
         }
         } else {
-            // ── Galaxie image (milkyway_background.png + annotation) ─────────
+            // ── Galaxie image (milkyway_background.jpg + annotation) ─────────
 
             // Masque circulaire pour fondre les bords
             const maskCanvas = document.createElement('canvas');
@@ -2367,7 +2434,7 @@ export default function SolarSystemScene({
             const maskTex = new THREE.CanvasTexture(maskCanvas);
 
             // Plan de fond
-            const galaxyImageTex = new THREE.TextureLoader().load('/milkyway_background.png');
+            const galaxyImageTex = new THREE.TextureLoader().load('/milkyway_background.jpg');
             const galaxyPlane = new THREE.Mesh(
                 new THREE.CircleGeometry(170, 128),
                 new THREE.MeshBasicMaterial({
@@ -2663,18 +2730,34 @@ export default function SolarSystemScene({
         galaxyStarsRef.current['solar'] = galaxySun;
 
         // Étoiles extra-systèmes (Kepler, Sirius, Vega + exoplanètes NASA)
-        allStarSystemsRef.current.forEach((sys) => {
+        // Les marqueurs dans la galaxie sont légers (une géométrie partagée) et créés pour
+        // tous les systèmes, y compris ceux qui arrivent après le montage (données NASA).
+        const galaxyStarMarkerGeo = new THREE.SphereGeometry(0.75, 16, 16);
+        const addGalaxyStarMarker = (sys) => {
+            if (galaxyStarsRef.current[sys.id]) return;
             const arm = armDefinitions[sys.galaxyArmIndex] ?? armDefinitions[0];
             const pt = getArmCenterPoint(arm, sys.galaxyOrbitRadius);
-            const star = makeSphere(0.75, sys.starColor, sys.starColor, 16);
-            star.material.emissiveIntensity = 1.0;
+            const star = new THREE.Mesh(galaxyStarMarkerGeo, new THREE.MeshPhongMaterial({
+                color: new THREE.Color(sys.starColor),
+                emissive: new THREE.Color(sys.starColor),
+                emissiveIntensity: 1.0,
+                specular: new THREE.Color(0x2a2a3e),
+                shininess: 18,
+                transparent: true,
+                opacity: 1.0,
+            }));
             star.position.set(pt.x, 0.12, pt.z);
             star.userData = { type: 'galaxy-star', systemId: sys.id, label: sys.name };
-            star.visible = selectedMilkyWay !== 'Andromeda';
+            star.visible = galaxySun.visible;
             galaxyDisk.add(star);
             galaxyStarsRef.current[sys.id] = star;
+        };
+        allStarSystemsRef.current.forEach(addGalaxyStarMarker);
+        addGalaxyStarMarkerRef.current = addGalaxyStarMarker;
 
-            // Système planétaire Kepler (groupe séparé)
+        // Système planétaire complet : construit uniquement quand on l'ouvre
+        // (voir ensureExtraSystem), puis libéré quand on en change.
+        const buildExtraSystem = (sys) => {
             const sysRoot = new THREE.Group();
             scene.add(sysRoot);
             sysRoot.visible = false;
@@ -2796,7 +2879,10 @@ export default function SolarSystemScene({
             }
 
             extraSystemsRef.current[sys.id] = { root: sysRoot, starMesh, planets: sysPlanets, hzRings };
-        });
+            return extraSystemsRef.current[sys.id];
+        };
+        buildExtraSystemRef.current = buildExtraSystem;
+        ensureExtraSystem(activeStarSystemRef.current);
 
         // Éclairage
         // Ambiance faible → côté nuit sombre, côté jour tranché
@@ -3142,7 +3228,7 @@ export default function SolarSystemScene({
 
         const animate = (now = performance.now()) => {
             frameRef.current = requestAnimationFrame(animate);
-            if (!sceneVisibilityRef.current) {
+            if (!sceneVisibilityRef.current || pausedRef.current) {
                 lastRenderTime = now;
                 return;
             }
@@ -3523,12 +3609,15 @@ export default function SolarSystemScene({
             controls.dispose();
             controls.removeEventListener('start', handleControlsInteraction);
             controls.removeEventListener('change', handleControlsInteraction);
+            disposeObject3D(scene);
+            scene.clear();
+            selectionRingTex.dispose();
             renderer.dispose();
-            asteroidsRef.current.forEach(({ mesh }) => {
-                mesh.geometry.dispose();
-                mesh.material.dispose();
-            });
             asteroidsRef.current = [];
+            extraSystemsRef.current = {};
+            galaxyStarsRef.current = {};
+            buildExtraSystemRef.current = null;
+            addGalaxyStarMarkerRef.current = null;
             window.removeEventListener('resize', onResize);
             document.removeEventListener('visibilitychange', onVisibilityChange);
             el.removeEventListener('wheel', onWheel);
