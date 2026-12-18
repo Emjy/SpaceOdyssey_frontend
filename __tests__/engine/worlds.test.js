@@ -97,26 +97,30 @@ describe('ExoSystemWorld', () => {
 describe('MoonSystem', () => {
     const lune = { id: 'lune', meanRadius: 1737, semimajorAxis: 384400, sideralOrbit: 27.3 };
 
-    test('setMoons construit la lune puis la libère quand il n’y a plus d’hôte', () => {
-        const { engine } = makeEngine();
+    test('setMoons construit la lune (à l’image suivante) puis la libère quand il n’y a plus d’hôte', () => {
+        const { engine, advance } = makeEngine();
+        engine.setView({ system: 'solar' });
         engine.setData({ planets: [{ id: 'terre', meanRadius: 6371, semimajorAxis: 149598023 }] });
         engine.setMoons({ hostPlanet: 'terre', moons: [lune], count: 1 });
+        advance();
         expect(engine.moons.getInteractiveObjects()).toHaveLength(1);
         const entry = engine.moons.getMoonEntry('lune');
         expect(entry.mesh.userData).toMatchObject({ type: 'moon', name: 'lune', parentName: 'terre' });
         const geometry = entry.mesh.geometry;
         const spy = jest.spyOn(geometry, 'dispose');
         engine.setMoons({ hostPlanet: null, moons: [], count: 0 });
+        advance();
         expect(engine.moons.getInteractiveObjects()).toHaveLength(0);
         expect(spy).toHaveBeenCalled();
         engine.dispose();
     });
 
     test('la lune sélectionnée est ajoutée même au-delà de count', () => {
-        const { engine } = makeEngine();
+        const { engine, advance } = makeEngine();
         engine.setData({ planets: [{ id: 'jupiter', meanRadius: 69911 }] });
-        engine.setView({ selection: { planet: 'jupiter', moon: 'callisto' } });
+        engine.setView({ system: 'solar', selection: { planet: 'jupiter', moon: 'callisto' } });
         engine.setMoons({ hostPlanet: 'jupiter', moons: [{ id: 'io' }, { id: 'europe' }, { id: 'callisto' }], count: 1 });
+        advance();
         const names = engine.moons.getInteractiveObjects().map((m) => m.userData.name);
         expect(names).toEqual(['io', 'callisto']);
         engine.dispose();
@@ -133,8 +137,10 @@ describe('proximité', () => {
         const terre = engine.solar.getPlanetEntry('terre');
         const pos = new THREE.Vector3();
         terre.group.getWorldPosition(pos);
-        engine.camera.position.copy(pos).add(new THREE.Vector3(0, 0, 5));
-        advance(); advance(); advance();
+        // au-dessus de la Terre : aucune autre orbite n'est plus proche
+        engine.camera.position.copy(pos).add(new THREE.Vector3(0, 5, 0));
+        engine.rig.holdDistance(); // comme après un zoom manuel
+        advance(17); advance(17); advance(17);
         expect(events).toEqual(['terre']);
         engine.dispose();
     });

@@ -10,8 +10,14 @@ const customJestConfig = {
     setupFiles: ['<rootDir>/jest.setup.js'],
     setupFilesAfterEnv: ['<rootDir>/jest.setupAfterEnv.js'],
     testPathIgnorePatterns: ['/node_modules/', '/__tests__/helpers/', '/.next/', '/scripts/', '/.superpowers/'],
-    // three/addons est publié en ESM : on laisse Jest le transformer.
-    transformIgnorePatterns: ['/node_modules/(?!three/)'],
 };
 
-module.exports = createJestConfig(customJestConfig);
+// three/addons (OrbitControls) est publié en ESM : Jest doit le transformer. next/jest impose
+// ses propres transformIgnorePatterns, on remplace donc celui qui exclut tout node_modules.
+module.exports = async () => {
+    const config = await createJestConfig(customJestConfig)();
+    config.transformIgnorePatterns = config.transformIgnorePatterns.map((pattern) => (
+        pattern.includes('node_modules') ? '/node_modules/(?!three/)' : pattern
+    ));
+    return config;
+};

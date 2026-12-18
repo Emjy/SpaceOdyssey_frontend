@@ -1,0 +1,145 @@
+import * as THREE from 'three';
+
+/**
+ * Entrées pointeur sur le conteneur de la scène : survol (raycast), clic (appui et relâche
+ * sans déplacement, comme l'original), glisser horizontal (rotation de la galaxie),
+ * molette et pincement (zoom). Gère aussi le curseur.
+ */
+export class PointerInput {
+    /**
+     * @param {HTMLElement} element
+     * @param {{ getObjects: () => THREE.Object3D[], camera: THREE.Camera,
+     *           onHover: (hit: object|null, pos: {x:number,y:number}|null) => void,
+     *           onClick: (userData: object) => void, onGalaxyDrag: (dx: number) => void,
+     *           onZoom: (ndcX: number, ndcY: number, sign: number) => void,
+     *           onInteract?: () => void }} options
+     */
+    constructor(element, { getObjects, camera, onHover, onClick, onGalaxyDrag, onZoom, onInteract = () => {} }) {
+        this.element = element;
+        this.getObjects = getObjects;
+        this.camera = camera;
+        this.cb = { onHover, onClick, onGalaxyDrag, onZoom, onInteract };
+        this.raycaster = new THREE.Raycaster();
+        this.ndc = new THREE.Vector2();
+        this.down = false;
+        this.moved = false;
+        this.dragLastX = null;
+        this.pinchDist = 0;
+        element.style.cursor = 'grab';
+
+        this.handlers = {
+            pointerdown: (e) => this.onDown(e),
+            pointermove: (e) => this.onMove(e),
+            pointerup: (e) => this.onUp(e),
+            pointerleave: () => this.onLeave(),
+            wheel: (e) => this.onWheel(e),
+            touchstart: (e) => this.onTouchStart(e),
+            touchmove: (e) => this.onTouchMove(e),
+            touchend: () => { this.pinchDist = 0; this.cb.onInteract(); },
+        };
+        this.windowHandlers = {
+            pointermove: (e) => this.onDragMove(e),
+            pointerup: () => { this.dragLastX = null; },
+            pointercancel: () => { this.dragLastX = null; },
+        };
+        Object.entries(this.handlers).forEach(([type, fn]) => {
+            const passive = type === 'touchstart' || type === 'touchmove';
+            element.addEventListener(type, fn, type === 'wheel' ? { passive: false } : (passive ? { passive: true } : undefined));
+        });
+        Object.entries(this.windowHandlers).forEach(([type, fn]) => window.addEventListener(type, fn));
+    }
+
+    get isDown() {
+        return this.down;
+    }
+
+    toNdc(clientX, clientY) {
+        const rect = this.element.getBoundingClientRect();
+        return [((clientX - rect.left) / rect.width) * 2 - 1, ((clientY - rect.top) / rect.height) * -2 + 1];
+    }
+
+    pick(clientX, clientY) {
+        const objects = this.getObjects();
+        if (!objects.length) return null;
+        const [x, y] = this.toNdc(clientX, clientY);
+        this.raycaster.setFromCamera(this.ndc.set(x, y), this.camera);
+        return this.raycaster.intersectObjects(objects)[0] ?? null;
+    }
+
+    hover(hit, pos) {
+        this.element.style.cursor = hit ? 'pointer' : (this.down ? 'grabbing' : 'grab');
+        this.cb.onHover(hit, pos);
+    }
+
+    onDown(e) {
+        this.down = true;
+        this.moved = false;
+        this.downX = e.clientX;
+        this.downY = e.clientY;
+        this.dragLastX = e.clientX;
+        this.hover(null, null);
+        this.element.style.cursor = 'grabbing';
+    }
+
+    onMove(e) {
+        if (this.down) {
+            if (e.clientX !== this.downX || e.clientY !== this.downY) this.moved = true;
+            return;
+        }
+        const rect = this.element.getBoundingClientRect();
+        this.hover(this.pick(e.clientX, e.clientY), { x: e.clientX - rect.left, y: e.clientY - rect.top });
+    }
+
+    onUp(e) {
+        const { down, moved } = this;
+        this.down = false;
+        this.moved = false;
+        this.element.style.cursor = 'grab';
+        if (!down || moved) return;
+        const hit = this.pick(e.clientX, e.clientY);
+        if (hit) this.cb.onClick(hit.object.userData);
+    }
+
+    onLeave() {
+        this.down = false;
+        this.moved = false;
+        this.hover(null, null);
+        this.element.style.cursor = 'grab';
+    }
+
+    onDragMove(e) {
+        if (this.dragLastX === null) return;
+        const dx = e.clientX - this.dragLastX;
+        this.dragLastX = e.clientX;
+        if (dx !== 0) this.cb.onGalaxyDrag(dx);
+    }
+
+    onWheel(e) {
+        e.preventDefault();
+        this.cb.onInteract();
+        const [x, y] = this.toNdc(e.clientX, e.clientY);
+        this.cb.onZoom(x, y, e.deltaY > 0 ? 1 : -1);
+    }
+
+    onTouchStart(e) {
+        this.cb.onInteract();
+        if (e.touches.length === 2) {
+            this.pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        }
+    }
+
+    onTouchMove(e) {
+        if (e.touches.length !== 2 || !this.pinchDist) return;
+        this.cb.onInteract();
+        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        const [x, y] = this.toNdc((e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2);
+        // doigts qui se rapprochent = zoom avant
+        this.cb.onZoom(x, y, (this.pinchDist - d) * 0.04);
+        this.pinchDist = d;
+    }
+
+    dispose() {
+        Object.entries(this.handlers).forEach(([type, fn]) => this.element.removeEventListener(type, fn));
+        Object.entries(this.windowHandlers).forEach(([type, fn]) => window.removeEventListener(type, fn));
+    }
+}
