@@ -11,7 +11,7 @@ import useFocusManager from '../hooks/useFocusManager';
 
 import NavigationMenu   from './NavigationMenu';
 import Informations     from './Informations';
-import CatalogView      from './CatalogView';
+import CatalogView      from './catalog/CatalogView';
 import InfinityLoader   from './InfinityLoader';
 
 const SpaceScene = dynamic(() => import('./SpaceScene'), { ssr: false });

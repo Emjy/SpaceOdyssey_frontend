@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { now as clockNow } from '../lib/testMode';
-import { makeStarShaderMaterial } from '../engine/materials/starShader';
+import { now as clockNow } from '../../lib/testMode';
+import { makeStarShaderMaterial } from '../../engine/materials/starShader';
 
 export default function StarCanvas({ sys, size = 320 }) {
     const canvasRef  = useRef(null);
