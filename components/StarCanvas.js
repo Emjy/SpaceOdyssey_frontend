@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { now as clockNow } from '../lib/testMode';
 
 function makeStarShaderMaterial(hexColor, hexEmissive, activity, radius) {
     return new THREE.ShaderMaterial({
@@ -149,10 +150,10 @@ export default function StarCanvas({ sys, size = 320 }) {
         scene.add(new THREE.AmbientLight(0xffffff, 0.1));
 
         let rafId;
-        const t0 = performance.now();
+        const t0 = clockNow();
         function animate() {
             rafId = requestAnimationFrame(animate);
-            mat.uniforms.uTime.value = performance.now() - t0;
+            mat.uniforms.uTime.value = clockNow() - t0;
             renderer.render(scene, camera);
         }
         animate();

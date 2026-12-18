@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { fetchBody, getMoonStubsFromPlanet } from '../lib/solarApi';
 import { EXTRA_STAR_SYSTEMS } from '../data/starSystems';
 import { getGalaxyBySelection } from '../data/galaxies';
+import { random, now as clockNow, isTestMode } from '../lib/testMode';
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -974,11 +975,11 @@ function makeGlowBandTexture({
     const puffCount = 28;
     for (let i = 0; i < puffCount; i++) {
         const t = i / (puffCount - 1);
-        const x = t * width + (Math.random() - 0.5) * (width / puffCount) * 0.9;
-        const y = height * 0.5 + (Math.random() - 0.5) * height * 0.18;
-        const radiusX = (width * (0.098 - t * 0.038)) * (0.82 + Math.random() * 0.46);
-        const radiusY = (height * (0.52 - t * 0.17)) * (0.84 + Math.random() * 0.36);
-        const alpha = 0.6 - t * 0.33 + Math.random() * 0.07;
+        const x = t * width + (random() - 0.5) * (width / puffCount) * 0.9;
+        const y = height * 0.5 + (random() - 0.5) * height * 0.18;
+        const radiusX = (width * (0.098 - t * 0.038)) * (0.82 + random() * 0.46);
+        const radiusY = (height * (0.52 - t * 0.17)) * (0.84 + random() * 0.36);
+        const alpha = 0.6 - t * 0.33 + random() * 0.07;
 
         ctx.save();
         ctx.translate(x, y);
@@ -1425,7 +1426,7 @@ export default function SolarSystemScene({
 
     const markInteractionHot = useCallback((duration = INTERACTION_BOOST_MS) => {
         if (typeof performance === 'undefined') return;
-        interactionBoostUntilRef.current = performance.now() + duration;
+        interactionBoostUntilRef.current = clockNow() + duration;
     }, []);
 
     const focusCameraOnGalaxy = useCallback(() => {
@@ -1891,11 +1892,11 @@ export default function SolarSystemScene({
         const starPositions = new Float32Array(STAR_COUNT * 3);
         const starColors = new Float32Array(STAR_COUNT * 3);
         for (let i = 0; i < STAR_COUNT; i++) {
-            starPositions[i * 3]     = (Math.random() - 0.5) * 900;
-            starPositions[i * 3 + 1] = (Math.random() - 0.5) * 900;
-            starPositions[i * 3 + 2] = (Math.random() - 0.5) * 900;
+            starPositions[i * 3]     = (random() - 0.5) * 900;
+            starPositions[i * 3 + 1] = (random() - 0.5) * 900;
+            starPositions[i * 3 + 2] = (random() - 0.5) * 900;
             // Légère variation de teinte : blanc pur, blanc-bleuté, blanc-jaunâtre
-            const tint = Math.random();
+            const tint = random();
             if (tint < 0.5) {
                 starColors[i * 3] = 1; starColors[i * 3 + 1] = 1; starColors[i * 3 + 2] = 1;
             } else if (tint < 0.75) {
@@ -1957,7 +1958,7 @@ export default function SolarSystemScene({
         ];
         const armWeightSum = armDefinitions.reduce((sum, arm) => sum + arm.weight, 0);
         const pickArm = () => {
-            let value = Math.random() * armWeightSum;
+            let value = random() * armWeightSum;
             for (const arm of armDefinitions) {
                 value -= arm.weight;
                 if (value <= 0) return arm;
@@ -1978,8 +1979,8 @@ export default function SolarSystemScene({
             const centerPoint = getArmCenterPoint(arm, radius);
             const radiusBlend = THREE.MathUtils.smoothstep(radius, arm.start, arm.end);
             const widthScale = THREE.MathUtils.lerp(1.85, 1.0, Math.pow(radiusBlend, 0.78));
-            const angleNoise = (Math.random() - 0.5) * (arm.width + radius * 0.0018) * 6 * scatterScale * widthScale;
-            const radialNoise = (Math.random() - 0.5) * THREE.MathUtils.lerp(2.8, 1.2, radiusBlend);
+            const angleNoise = (random() - 0.5) * (arm.width + radius * 0.0018) * 6 * scatterScale * widthScale;
+            const radialNoise = (random() - 0.5) * THREE.MathUtils.lerp(2.8, 1.2, radiusBlend);
             const angle = centerPoint.angle + angleNoise;
             return {
                 angle,
@@ -2061,26 +2062,26 @@ export default function SolarSystemScene({
             const colors = [];
 
             for (let i = 0; i < count; i++) {
-                const selector = Math.random();
+                const selector = random();
                 let x = 0;
                 let y = 0;
                 let z = 0;
                 let color;
 
                 if (selector < 0.11) {
-                    const r = Math.pow(Math.random(), 1.6) * 22;
-                    const theta = Math.random() * Math.PI * 2;
+                    const r = Math.pow(random(), 1.6) * 22;
+                    const theta = random() * Math.PI * 2;
                     x = Math.cos(theta) * r;
                     z = Math.sin(theta) * r;
-                    y = (Math.random() - 0.5) * (2.8 - r * 0.06) * thicknessScale;
+                    y = (random() - 0.5) * (2.8 - r * 0.06) * thicknessScale;
                     color = palette.core.clone().lerp(palette.disk, Math.min(r / 22, 1));
                 } else {
                     const arm = pickArm();
-                    const radius = arm.start + Math.pow(Math.random(), arm.primary ? 2.05 : 1.72) * (arm.end - arm.start);
+                    const radius = arm.start + Math.pow(random(), arm.primary ? 2.05 : 1.72) * (arm.end - arm.start);
                     const point = sampleArmPoint(arm, radius, arm.primary ? 0.92 : 1.08);
                     x = point.x;
                     z = point.z;
-                    y = (Math.random() - 0.5) * Math.max(0.12, 1.55 - radius * 0.012) * thicknessScale;
+                    y = (random() - 0.5) * Math.max(0.12, 1.55 - radius * 0.012) * thicknessScale;
 
                     const edgeBlend = THREE.MathUtils.smoothstep(radius, 16, arm.end);
                     const armColor = arm.primary ? palette.armPrimary : palette.armSecondary;
@@ -2126,19 +2127,19 @@ export default function SolarSystemScene({
             const colors = [];
 
             for (let i = 0; i < count; i++) {
-                const r = Math.pow(Math.random(), concentration) * radiusMax;
-                const theta = Math.random() * Math.PI * 2;
+                const r = Math.pow(random(), concentration) * radiusMax;
+                const theta = random() * Math.PI * 2;
                 const phi = Math.acos(THREE.MathUtils.randFloatSpread(2));
                 const sinPhi = Math.sin(phi);
-                const radialScale = 0.94 + Math.random() * radialJitter;
+                const radialScale = 0.94 + random() * radialJitter;
                 const x = Math.cos(theta) * sinPhi * r * radialScale;
                 const depthSpread = THREE.MathUtils.lerp(
                     centerDepthSpread,
                     edgeDepthSpread,
                     Math.pow(Math.min(r / Math.max(radiusMax, 1), 1), 0.78)
                 );
-                const z = Math.sin(theta) * sinPhi * r * (0.96 + Math.random() * depthJitter)
-                    + (Math.random() - 0.5) * depthSpread;
+                const z = Math.sin(theta) * sinPhi * r * (0.96 + random() * depthJitter)
+                    + (random() - 0.5) * depthSpread;
                 const y = Math.cos(phi) * r * verticalScale;
                 const t = Math.min(r / colorFalloff, 1);
                 const color = colorA.clone().lerp(colorB, t);
@@ -2178,18 +2179,18 @@ export default function SolarSystemScene({
             const colors = [];
 
             for (let i = 0; i < count; i++) {
-                const r = Math.pow(Math.random(), concentration) * radiusMax;
-                const theta = Math.random() * Math.PI * 2;
+                const r = Math.pow(random(), concentration) * radiusMax;
+                const theta = random() * Math.PI * 2;
                 const phi = Math.acos(THREE.MathUtils.randFloatSpread(2));
                 const sinPhi = Math.sin(phi);
-                const x = Math.cos(theta) * sinPhi * r * (0.94 + Math.random() * radialJitter);
+                const x = Math.cos(theta) * sinPhi * r * (0.94 + random() * radialJitter);
                 const depthSpread = THREE.MathUtils.lerp(
                     centerDepthSpread,
                     edgeDepthSpread,
                     Math.pow(Math.min(r / Math.max(radiusMax, 1), 1), 0.78)
                 );
-                const z = Math.sin(theta) * sinPhi * r * (0.94 + Math.random() * radialJitter)
-                    + (Math.random() - 0.5) * depthSpread;
+                const z = Math.sin(theta) * sinPhi * r * (0.94 + random() * radialJitter)
+                    + (random() - 0.5) * depthSpread;
                 const y = Math.cos(phi) * r * verticalScale;
                 const t = Math.min(r / colorFalloff, 1);
                 const color = colorA.clone().lerp(colorB, t);
@@ -2344,12 +2345,12 @@ export default function SolarSystemScene({
         const haloPoints = [];
         const haloColors = [];
         for (let i = 0; i < 3200; i++) {
-            const radius = 18 + Math.pow(Math.random(), 0.58) * 98;
-            const angle = Math.random() * Math.PI * 2;
+            const radius = 18 + Math.pow(random(), 0.58) * 98;
+            const angle = random() * Math.PI * 2;
             const x = Math.cos(angle) * radius;
             const z = Math.sin(angle) * radius;
-            const y = (Math.random() - 0.5) * (10 + radius * 0.04);
-            const haloColor = new THREE.Color('#b8cae7').lerp(new THREE.Color('#fff2d2'), Math.random() * 0.3);
+            const y = (random() - 0.5) * (10 + radius * 0.04);
+            const haloColor = new THREE.Color('#b8cae7').lerp(new THREE.Color('#fff2d2'), random() * 0.3);
             haloPoints.push(x, y, z);
             haloColors.push(haloColor.r, haloColor.g, haloColor.b);
         }
@@ -2370,16 +2371,16 @@ export default function SolarSystemScene({
         const dustBands = [];
         for (let i = 0; i < 120; i++) {
             const arm = pickArm();
-            const radius = Math.max(12, arm.start - 2 + Math.pow(Math.random(), 0.78) * (arm.end - arm.start - 4));
+            const radius = Math.max(12, arm.start - 2 + Math.pow(random(), 0.78) * (arm.end - arm.start - 4));
             const point = sampleArmPoint(arm, radius, 0.44);
             const laneRadius = radius - (arm.primary ? 1.4 : 0.8);
             const laneAngle = point.angle - (arm.primary ? 0.055 : 0.035);
             const lane = new THREE.Mesh(
-                new THREE.PlaneGeometry(4 + Math.random() * 11, 1.8 + Math.random() * 4.6),
+                new THREE.PlaneGeometry(4 + random() * 11, 1.8 + random() * 4.6),
                 new THREE.MeshBasicMaterial({
                     map: dustTexture,
                     transparent: true,
-                    opacity: 0.18 + Math.random() * 0.16,
+                    opacity: 0.18 + random() * 0.16,
                     depthWrite: false,
                     alphaTest: 0.004,
                     blending: THREE.NormalBlending,
@@ -2387,11 +2388,11 @@ export default function SolarSystemScene({
             );
             lane.position.set(
                 Math.cos(laneAngle) * laneRadius,
-                (Math.random() - 0.5) * 0.22,
+                (random() - 0.5) * 0.22,
                 Math.sin(laneAngle) * laneRadius
             );
             lane.rotation.x = -Math.PI / 2;
-            lane.rotation.z = laneAngle + Math.PI / 2 + (Math.random() - 0.5) * 0.18;
+            lane.rotation.z = laneAngle + Math.PI / 2 + (random() - 0.5) * 0.18;
             dustBands.push(lane);
             galaxyDisk.add(lane);
         }
@@ -2399,22 +2400,22 @@ export default function SolarSystemScene({
         gasClouds = [];
         for (let i = 0; i < 54; i++) {
             const arm = pickArm();
-            const radius = Math.max(22, arm.start + Math.pow(Math.random(), 0.75) * (arm.end - arm.start));
+            const radius = Math.max(22, arm.start + Math.pow(random(), 0.75) * (arm.end - arm.start));
             const point = sampleArmPoint(arm, radius, 0.3);
             const cloud = new THREE.Mesh(
-                new THREE.PlaneGeometry(1.2 + Math.random() * 3.8, 1.2 + Math.random() * 3.8),
+                new THREE.PlaneGeometry(1.2 + random() * 3.8, 1.2 + random() * 3.8),
                 new THREE.MeshBasicMaterial({
                     map: hiiTexture,
                     transparent: true,
-                    opacity: 0.22 + Math.random() * 0.22,
+                    opacity: 0.22 + random() * 0.22,
                     depthWrite: false,
                     alphaTest: 0.004,
                     blending: THREE.AdditiveBlending,
                 })
             );
-            cloud.position.set(point.x, (Math.random() - 0.5) * 0.16, point.z);
+            cloud.position.set(point.x, (random() - 0.5) * 0.16, point.z);
             cloud.rotation.x = -Math.PI / 2;
-            cloud.rotation.z = Math.random() * Math.PI;
+            cloud.rotation.z = random() * Math.PI;
             gasClouds.push(cloud);
             galaxyDisk.add(cloud);
         }
@@ -2656,18 +2657,18 @@ export default function SolarSystemScene({
             const escCol = new Float32Array(ESC_COUNT * 3);
             for (let i = 0; i < ESC_COUNT; i++) {
                 // Position initiale aléatoire entre Y=0 et Y=200 pour une répartition fluide
-                const r0    = Math.random() * 18;
-                const angle = Math.random() * Math.PI * 2;
-                const yInit = Math.random() * 200;
+                const r0    = random() * 18;
+                const angle = random() * Math.PI * 2;
+                const yInit = random() * 200;
                 escPos[i*3]   = Math.cos(angle) * r0;
                 escPos[i*3+1] = yInit;
                 escPos[i*3+2] = Math.sin(angle) * r0;
                 // Vitesse : majoritairement vers le haut (vers la caméra à Y=220)
-                const spd = 0.06 + Math.pow(Math.random(), 1.5) * 0.14;
-                escVel[i*3]   = (Math.random() - 0.5) * 0.008;
+                const spd = 0.06 + Math.pow(random(), 1.5) * 0.14;
+                escVel[i*3]   = (random() - 0.5) * 0.008;
                 escVel[i*3+1] = spd;
-                escVel[i*3+2] = (Math.random() - 0.5) * 0.008;
-                const t = Math.random();
+                escVel[i*3+2] = (random() - 0.5) * 0.008;
+                const t = random();
                 if (t < 0.5)       { escCol[i*3]=1;    escCol[i*3+1]=1;    escCol[i*3+2]=1; }
                 else if (t < 0.75) { escCol[i*3]=0.72; escCol[i*3+1]=0.86; escCol[i*3+2]=1; }
                 else               { escCol[i*3]=1;    escCol[i*3+1]=0.94; escCol[i*3+2]=0.70; }
@@ -2690,14 +2691,14 @@ export default function SolarSystemScene({
             const floatAmp   = new Float32Array(FLOAT_COUNT); // amplitude verticale
             const floatCol   = new Float32Array(FLOAT_COUNT * 3);
             for (let i = 0; i < FLOAT_COUNT; i++) {
-                const r = 15 + Math.random() * 170;
-                const a = Math.random() * Math.PI * 2;
+                const r = 15 + random() * 170;
+                const a = random() * Math.PI * 2;
                 floatPos[i*3]   = Math.cos(a) * r;
-                floatPos[i*3+1] = (Math.random() - 0.5) * 55; // répartis en hauteur
+                floatPos[i*3+1] = (random() - 0.5) * 55; // répartis en hauteur
                 floatPos[i*3+2] = Math.sin(a) * r;
-                floatPhase[i] = Math.random() * Math.PI * 2;
-                floatAmp[i]   = 3 + Math.random() * 12;
-                const t2 = Math.random();
+                floatPhase[i] = random() * Math.PI * 2;
+                floatAmp[i]   = 3 + random() * 12;
+                const t2 = random();
                 if (t2 < 0.5)       { floatCol[i*3]=1;    floatCol[i*3+1]=1;    floatCol[i*3+2]=1; }
                 else if (t2 < 0.75) { floatCol[i*3]=0.75; floatCol[i*3+1]=0.88; floatCol[i*3+2]=1; }
                 else               { floatCol[i*3]=1;    floatCol[i*3+1]=0.92; floatCol[i*3+2]=0.65; }
@@ -2839,7 +2840,7 @@ export default function SolarSystemScene({
                     ring = makePlanetRings(cfg.size, cfg.rings);
                     tiltGroup.add(ring);
                 }
-                const initAngle = Math.random() * Math.PI * 2;
+                const initAngle = random() * Math.PI * 2;
                 group.position.set(Math.cos(initAngle) * cfg.r, 0, Math.sin(initAngle) * cfg.r);
                 sysPlanets.push({
                     orbitGroup, group, mesh, arc, ring, proxy, hoverSprite, atmosphere, clouds,
@@ -2970,7 +2971,7 @@ export default function SolarSystemScene({
                 tiltGroup.add(ring);
             }
 
-            const initAngle = Math.random() * Math.PI * 2;
+            const initAngle = random() * Math.PI * 2;
             group.position.set(Math.cos(initAngle) * orbitRadius, 0, Math.sin(initAngle) * orbitRadius);
 
             planetsRef.current[cfg.name] = { orbitGroup, group, mesh, arc, ring, proxy, hoverSprite, angle: initAngle, r: orbitRadius, speed: orbitSpeed };
@@ -2986,7 +2987,7 @@ export default function SolarSystemScene({
             const orbitRadius = asteroidBeltInner + (i / Math.max(asteroids.length - 1, 1)) * beltSpread + ((i % 3) - 1) * 0.22;
             const size = THREE.MathUtils.clamp((asteroid.meanRadius ?? 40) / 900, 0.035, 0.18);
             const mesh = makeSphere(size, '#a59a8a', '#120f0b', 18);
-            const angle = Math.random() * Math.PI * 2;
+            const angle = random() * Math.PI * 2;
             const height = ((i % 5) - 2) * 0.08;
 
             mesh.position.set(Math.cos(angle) * orbitRadius, height, Math.sin(angle) * orbitRadius);
@@ -3224,9 +3225,10 @@ export default function SolarSystemScene({
         const focusTargetWorldPos = new THREE.Vector3();
         const transitionCameraPos = new THREE.Vector3();
         const transitionTarget = new THREE.Vector3();
-        let lastRenderTime = performance.now() - FRAME_TIME_60FPS;
+        let lastRenderTime = clockNow() - FRAME_TIME_60FPS;
 
-        const animate = (now = performance.now()) => {
+        const animate = () => {
+            const now = clockNow();
             frameRef.current = requestAnimationFrame(animate);
             if (!sceneVisibilityRef.current || pausedRef.current) {
                 lastRenderTime = now;
@@ -3290,8 +3292,8 @@ export default function SolarSystemScene({
                         escPos[i*3+2] += escVel[i*3+2] * deltaFrames;
                         // Réinitialiser quand l'étoile a dépassé la caméra
                         if (escPos[i*3+1] > 215) {
-                            const r0    = Math.random() * 18;
-                            const a     = Math.random() * Math.PI * 2;
+                            const r0    = random() * 18;
+                            const a     = random() * Math.PI * 2;
                             escPos[i*3]   = Math.cos(a) * r0;
                             escPos[i*3+1] = 0;
                             escPos[i*3+2] = Math.sin(a) * r0;
@@ -3601,6 +3603,7 @@ export default function SolarSystemScene({
 
             controls.update();
             renderer.render(scene, camera);
+            if (isTestMode() && window.__SPACE_TEST__) window.__SPACE_TEST__.ready = true;
         };
         animate();
 
@@ -3730,7 +3733,7 @@ export default function SolarSystemScene({
             }
             orbitGroup.add(mesh);
 
-            const initAngle = Math.random() * Math.PI * 2;
+            const initAngle = random() * Math.PI * 2;
             mesh.position.set(Math.cos(initAngle) * moonOrbitR, 0, Math.sin(initAngle) * moonOrbitR);
             moonsRef.current.push({
                 orbitGroup,
