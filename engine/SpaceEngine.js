@@ -5,7 +5,12 @@ import { RenderLoop } from './core/RenderLoop';
 import { createRenderer } from './core/createRenderer';
 import { makeStarSpriteTexture, makeSelectionRingTexture } from './materials/sprites';
 import { makeStarfield } from './geometry/starfield';
+import { PLANET_DATA } from './config';
 import { GalaxyWorld } from './worlds/GalaxyWorld';
+import { SolarSystemWorld } from './worlds/SolarSystemWorld';
+import { ExoSystemWorld } from './worlds/ExoSystemWorld';
+import { MoonSystem } from './worlds/MoonSystem';
+import { makeStarLights, animateStar } from './worlds/starLight';
 import { disposeObject3D } from './utils/dispose';
 import { isTestMode, now as clockNow } from '../lib/testMode';
 
@@ -40,8 +45,21 @@ export class SpaceEngine {
         this.sharedTextures = { starSprite: makeStarSpriteTexture(), selectionRing };
         this.scene.add(makeStarfield(this.sharedTextures.starSprite));
 
-        const ctx = { scene: this.scene, camera: this.camera, sharedTextures: this.sharedTextures };
-        this.galaxy = new GalaxyWorld(ctx).build();
+        this.ctx = {
+            scene: this.scene,
+            camera: this.camera,
+            sharedTextures: this.sharedTextures,
+            onSunTexture: (tex) => this.galaxy.setSunTexture(tex),
+        };
+        this.galaxy = new GalaxyWorld(this.ctx).build();
+        this.exo = null;
+        const { ambient, starLight } = makeStarLights();
+        this.starLight = starLight;
+        this.scene.add(ambient, starLight);
+        this.solar = new SolarSystemWorld(this.ctx);
+        this.moons = new MoonSystem();
+        this.moonParams = { hostPlanet: null, moons: [], count: 0 };
+        this.proximityPlanet = null;
 
         this.loop = new RenderLoop({
             onFrame: (frame) => this.renderFrame(frame),
@@ -82,7 +100,54 @@ export class SpaceEngine {
      */
     setData(data = {}) {
         this.data = { ...this.data, ...data };
-        if (data.starSystems) this.galaxy.addStarMarkers(data.starSystems);
+        if (data.starSystems) {
+            this.galaxy.addStarMarkers(data.starSystems);
+            this.syncExoSystem();
+        }
+        if ('planets' in data || 'asteroids' in data) {
+            this.solar.setData({ planets: this.data.planets, asteroids: this.data.asteroids });
+            this.solar.setSelection(this.view.selection);
+            this.rebuildMoons();
+        }
+    }
+
+    /**
+     * Lunes affichées autour d'une planète du système solaire.
+     * @param {{ hostPlanet: string|null, moons: object[], count: number }} params
+     *   moons : objets de l'API (ou { id } en attendant leurs données) ; count : nombre affiché,
+     *   la lune sélectionnée s'ajoute même au-delà.
+     */
+    setMoons(params) {
+        this.moonParams = { hostPlanet: null, moons: [], count: 0, ...params };
+        this.rebuildMoons();
+    }
+
+    rebuildMoons() {
+        const { hostPlanet, moons, count } = this.moonParams;
+        this.moons.setMoons({
+            hostEntry: this.solar.getPlanetEntry(hostPlanet),
+            hostBody: this.data.planets.find((planet) => planet.id === hostPlanet),
+            hostConfig: PLANET_DATA.find((cfg) => cfg.name === hostPlanet),
+            moons,
+            count,
+            selectedMoon: this.view.selection?.moon ?? null,
+        });
+    }
+
+    /** Un seul exo-système vivant : celui de view.system (les autres sont libérés). */
+    syncExoSystem() {
+        const id = this.view.system;
+        if (this.exo && this.exo.system.id === id) return;
+        if (this.exo) {
+            this.exo.dispose();
+            this.exo = null;
+        }
+        if (!id || id === 'solar') return;
+        const system = this.data.starSystems.find((sys) => sys.id === id);
+        if (!system) return;
+        this.exo = new ExoSystemWorld(this.ctx, system);
+        this.exo.setShowHabitableZone(this.view.showHabitableZone);
+        this.exo.setSelection(this.view.selection?.planet ?? null);
     }
 
     /**
@@ -92,8 +157,19 @@ export class SpaceEngine {
      *   system : `'solar'`, id d'exo-système, ou null pour la Voie lactée.
      */
     setView(view = {}) {
+        const previous = this.view;
         this.view = { ...this.view, ...view };
         if ('paused' in view) this.loop.setPaused(!!view.paused);
+        if ('system' in view) this.syncExoSystem();
+        if ('showHabitableZone' in view) {
+            this.solar.setShowHabitableZone(view.showHabitableZone);
+            this.exo?.setShowHabitableZone(view.showHabitableZone);
+        }
+        if ('selection' in view) {
+            this.solar.setSelection(view.selection);
+            this.exo?.setSelection(view.selection?.planet ?? null);
+            if (view.selection?.moon !== previous.selection?.moon) this.rebuildMoons();
+        }
         this.loop.setIdleFps(this.isGalaxyMode() ? GALAXY_IDLE_FPS : SOLAR_SYSTEM_IDLE_FPS);
         this.loop.boost();
     }
@@ -105,9 +181,38 @@ export class SpaceEngine {
     renderFrame(frame) {
         const galaxyMode = this.isGalaxyMode();
         this.galaxy.setVisible(galaxyMode);
-        if (galaxyMode) this.galaxy.update(frame);
+        this.solar.setVisible(!galaxyMode && this.view.system === 'solar');
+        this.exo?.setVisible(!galaxyMode);
+        if (galaxyMode) {
+            this.galaxy.update(frame);
+        } else {
+            this.updateSystems(frame);
+        }
         this.renderer.render(this.scene, this.camera);
         if (isTestMode() && window.__SPACE_TEST__) window.__SPACE_TEST__.ready = true;
+    }
+
+    updateSystems(frame) {
+        const star = this.exo?.getStar() ?? this.solar.getStar();
+        if (star) animateStar(star, this.starLight, frame.now, frame.deltaFrames);
+        this.solar.update(frame);
+        this.exo?.update(frame);
+        this.moons.update(frame);
+        this.updateProximity();
+    }
+
+    /** Émet 'proximityPlanet' quand la planète à moins de 10 unités (sans sélection) change. */
+    updateProximity() {
+        const { planet, moon, asteroid } = this.view.selection ?? {};
+        let next = null;
+        if (!planet && !moon && !asteroid) {
+            const nearest = this.solar.findNearestPlanet(this.camera.position);
+            next = nearest.distanceToSurface <= 10 ? nearest.id : null;
+        }
+        if (next !== this.proximityPlanet) {
+            this.proximityPlanet = next;
+            this.emitter.emit('proximityPlanet', next);
+        }
     }
 
     /** Arrête la boucle et libère toute la mémoire GPU ; le canvas est retiré du conteneur. */
@@ -115,6 +220,10 @@ export class SpaceEngine {
         this.loop.stop();
         window.removeEventListener('resize', this.onResize);
         document.removeEventListener('visibilitychange', this.onVisibilityChange);
+        this.moons.dispose();
+        this.exo?.dispose();
+        this.exo = null;
+        this.solar.dispose();
         this.galaxy.dispose();
         disposeObject3D(this.scene);
         this.scene.clear();

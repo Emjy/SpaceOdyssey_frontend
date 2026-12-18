@@ -1,0 +1,252 @@
+import * as THREE from 'three';
+import { random } from '../../lib/testMode';
+import { PLANET_DATA } from '../config';
+import { makeTrailArc, makeSphere } from '../geometry/primitives';
+import { primeBoilingMesh } from '../geometry/boiling';
+import { makePlanetRings } from '../materials/planetLayers';
+import { getCompressedPlanetRadius, getCompressedPlanetSpeed, getOrbitalInclination } from '../scale/compressedScale';
+import { disposeObject3D } from '../utils/dispose';
+import {
+    makePickProxy, makeHoverSprite, makeHabitableZone, advanceOrbit, fadeForSelection, applySurfaceTexture,
+} from './planetParts';
+
+// Zone habitable du Soleil (L = 1) : 0,953 → 1,374 UA, avec 1 UA = 16 unités.
+const SOLAR_HZ = { inner: 0.953 * 16, outer: 1.374 * 16 };
+
+/**
+ * Le système solaire à échelle compressée : Soleil, 9 planètes, astéroïdes nommés et ceinture.
+ * Construit (ou reconstruit) par setData ; sans données d'API, les valeurs par défaut s'appliquent.
+ */
+export class SolarSystemWorld {
+    /** @param {{ scene: THREE.Scene, sharedTextures: { selectionRing: THREE.Texture }, onSunTexture?: Function }} ctx */
+    constructor(ctx) {
+        this.ctx = ctx;
+        this.root = null;
+        this.planets = {};
+        this.asteroids = [];
+        this.hzRings = [];
+        this.sun = null;
+        this.showHabitableZone = true;
+        this.selection = { planet: null, moon: null, asteroid: null };
+        this.source = { planets: undefined, asteroids: undefined };
+    }
+
+    /** (Re)construit le système si la liste de planètes ou d'astéroïdes a changé. */
+    setData({ planets = this.source.planets ?? [], asteroids = this.source.asteroids ?? [] } = {}) {
+        if (this.root && planets === this.source.planets && asteroids === this.source.asteroids) return;
+        const wasVisible = this.root?.visible ?? false;
+        this.disposeContent();
+        this.source = { planets, asteroids };
+        this.build(planets, asteroids);
+        this.root.visible = wasVisible;
+    }
+
+    build(planets, asteroids) {
+        const { scene, sharedTextures } = this.ctx;
+        const generation = (this.generation = (this.generation ?? 0) + 1);
+        this.root = new THREE.Group();
+        this.root.visible = false;
+        scene.add(this.root);
+
+        const sun = makeSphere(5.5, '#ffe880', '#000000');
+        sun.material.emissive.set(0xffaa22);
+        sun.material.emissiveIntensity = 2.5;
+        sun.userData = { type: 'star', systemId: 'solar', label: 'Soleil' };
+        primeBoilingMesh(sun);
+        this.sun = sun;
+        this.root.add(sun);
+
+        this.hzRings = makeHabitableZone(SOLAR_HZ.inner, SOLAR_HZ.outer);
+        this.root.add(...this.hzRings);
+        this.setShowHabitableZone(this.showHabitableZone);
+
+        PLANET_DATA.forEach((cfg) => {
+            const r = getCompressedPlanetRadius(cfg.name, planets);
+            const speed = getCompressedPlanetSpeed(cfg.name, planets);
+            const orbitGroup = new THREE.Group();
+            orbitGroup.rotation.x = getOrbitalInclination(planets.find((planet) => planet.id === cfg.name), 0);
+            this.root.add(orbitGroup);
+
+            const arc = makeTrailArc(r);
+            orbitGroup.add(arc);
+            const group = new THREE.Group();
+            orbitGroup.add(group);
+            const tiltGroup = new THREE.Group();
+            tiltGroup.rotation.z = THREE.MathUtils.degToRad(cfg.tilt);
+            group.add(tiltGroup);
+
+            const mesh = makeSphere(cfg.size, cfg.color, cfg.emissive, 48);
+            mesh.userData = { type: 'planet', name: cfg.name, systemId: 'solar' };
+            tiltGroup.add(mesh);
+            const proxy = makePickProxy(cfg.size, { type: 'planet', name: cfg.name, systemId: 'solar' });
+            tiltGroup.add(proxy);
+            const hoverSprite = makeHoverSprite(sharedTextures.selectionRing);
+            tiltGroup.add(hoverSprite);
+            let ring = null;
+            if (cfg.rings) {
+                ring = makePlanetRings(cfg.size, cfg.rings);
+                tiltGroup.add(ring);
+            }
+
+            const angle = random() * Math.PI * 2;
+            group.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
+            this.planets[cfg.name] = { orbitGroup, group, mesh, arc, ring, proxy, hoverSprite, angle, r, speed, rotDir: cfg.rotDir };
+        });
+
+        this.buildAsteroids(planets, asteroids);
+        this.loadTextures(generation);
+    }
+
+    buildAsteroids(planets, asteroids) {
+        const marsR = getCompressedPlanetRadius('mars', planets);
+        const jupiterR = getCompressedPlanetRadius('jupiter', planets);
+        const inner = marsR + (jupiterR - marsR) * 0.28;
+        const outer = marsR + (jupiterR - marsR) * 0.62;
+
+        asteroids.forEach((asteroid, i) => {
+            const spread = Math.max(outer - inner, 1.5);
+            const r = inner + (i / Math.max(asteroids.length - 1, 1)) * spread + ((i % 3) - 1) * 0.22;
+            const size = THREE.MathUtils.clamp((asteroid.meanRadius ?? 40) / 900, 0.035, 0.18);
+            const mesh = makeSphere(size, '#a59a8a', '#120f0b', 18);
+            const angle = random() * Math.PI * 2;
+            const y = ((i % 5) - 2) * 0.08;
+            mesh.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
+            mesh.userData = { type: 'asteroid', name: asteroid.id };
+            this.root.add(mesh);
+            this.asteroids.push({ mesh, angle, r, speed: 0.004 + (i % 5) * 0.0005, y });
+        });
+
+        const belt = new THREE.Mesh(
+            new THREE.RingGeometry(inner, outer, 128),
+            new THREE.MeshBasicMaterial({ color: 0xa59a8a, side: THREE.DoubleSide, transparent: true, opacity: 0.03, depthWrite: false })
+        );
+        belt.rotation.x = -Math.PI / 2;
+        this.root.add(belt);
+    }
+
+    loadTextures(generation) {
+        const loader = new THREE.TextureLoader();
+        const current = () => generation === this.generation && this.root;
+
+        Object.keys(this.planets).forEach((name) => {
+            loader.load(`/textures/planets/${name}.jpg`, (tex) => {
+                tex.colorSpace = THREE.SRGBColorSpace;
+                const planet = current() && this.planets[name];
+                if (!planet) { tex.dispose(); return; }
+                applySurfaceTexture(planet.mesh.material, tex);
+            });
+        });
+
+        loader.load('/textures/stars/soleil.jpg', (tex) => {
+            tex.colorSpace = THREE.SRGBColorSpace;
+            if (!current()) { tex.dispose(); return; }
+            const mat = this.sun.material;
+            mat.map = tex;
+            mat.emissiveMap = tex;
+            mat.color.set(0xffffff);
+            mat.emissive.set(0xffffff);
+            mat.needsUpdate = true;
+            this.ctx.onSunTexture?.(tex);
+        });
+
+        PLANET_DATA.forEach((cfg) => {
+            if (!cfg.rings?.texturePath) return;
+            loader.load(cfg.rings.texturePath, (tex) => {
+                tex.colorSpace = THREE.SRGBColorSpace;
+                const ring = current() && this.planets[cfg.name]?.ring;
+                if (!ring) { tex.dispose(); return; }
+                ring.material.map = tex;
+                if (cfg.name === 'saturne') {
+                    ring.material.color.set('#fff4d0');
+                    ring.material.opacity = 0.92;
+                    ring.userData.baseOpacity = 0.92;
+                } else {
+                    ring.material.color.set(0xffffff);
+                }
+                ring.material.alphaTest = 0.02;
+                ring.material.needsUpdate = true;
+            });
+        });
+    }
+
+    getPlanetEntry(id) {
+        return this.planets[id] ?? null;
+    }
+
+    getStar() {
+        return this.sun;
+    }
+
+    setShowHabitableZone(show) {
+        this.showHabitableZone = show;
+        this.hzRings.forEach((r) => { r.visible = show; });
+    }
+
+    /** @param {{ planet?: string|null, moon?: string|null, asteroid?: string|null }} selection */
+    setSelection(selection = {}) {
+        this.selection = { planet: null, moon: null, asteroid: null, ...selection };
+    }
+
+    /** Planète la plus proche de la caméra, distance mesurée à sa surface. */
+    findNearestPlanet(cameraPosition) {
+        const pos = new THREE.Vector3();
+        let nearest = { id: null, distanceToSurface: Infinity };
+        Object.entries(this.planets).forEach(([id, entry]) => {
+            entry.group.getWorldPosition(pos);
+            const d = cameraPosition.distanceTo(pos) - entry.mesh.geometry.parameters.radius;
+            if (d < nearest.distanceToSurface) nearest = { id, distanceToSurface: d };
+        });
+        return nearest;
+    }
+
+    update({ deltaFrames, damp }) {
+        if (!this.root) return;
+        const { planet: sel, asteroid: selAsteroid } = this.selection;
+        PLANET_DATA.forEach((cfg) => {
+            const p = this.planets[cfg.name];
+            if (!p) return;
+            advanceOrbit(p, deltaFrames);
+            p.mesh.rotation.y += 0.004 * cfg.rotDir * deltaFrames;
+            fadeForSelection(p, sel, damp);
+        });
+
+        this.asteroids.forEach((a) => {
+            a.angle += a.speed * deltaFrames;
+            a.mesh.position.set(Math.cos(a.angle) * a.r, a.y, Math.sin(a.angle) * a.r);
+            const isSel = a.mesh.userData.name === selAsteroid;
+            const target = sel ? 0 : (selAsteroid ? (isSel ? 1 : 0.25) : 0.85);
+            a.mesh.material.opacity = THREE.MathUtils.lerp(a.mesh.material.opacity, target, damp(0.08));
+        });
+    }
+
+    getInteractiveObjects() {
+        if (!this.root) return [];
+        const entries = Object.values(this.planets);
+        return [
+            this.sun,
+            ...entries.map((p) => p.mesh),
+            ...entries.map((p) => p.proxy),
+            ...this.asteroids.map((a) => a.mesh),
+        ];
+    }
+
+    setVisible(visible) {
+        if (this.root) this.root.visible = visible;
+    }
+
+    disposeContent() {
+        if (!this.root) return;
+        this.root.removeFromParent();
+        disposeObject3D(this.root);
+        this.root = null;
+        this.planets = {};
+        this.asteroids = [];
+        this.hzRings = [];
+        this.sun = null;
+    }
+
+    dispose() {
+        this.disposeContent();
+        this.generation = (this.generation ?? 0) + 1;
+    }
+}
