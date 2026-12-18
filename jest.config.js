@@ -9,7 +9,7 @@ const customJestConfig = {
     testEnvironment: 'jest-environment-jsdom',
     setupFiles: ['<rootDir>/jest.setup.js'],
     setupFilesAfterEnv: ['<rootDir>/jest.setupAfterEnv.js'],
-    testPathIgnorePatterns: ['/node_modules/', '/.next/', '/scripts/', '/.superpowers/'],
+    testPathIgnorePatterns: ['/node_modules/', '/__tests__/helpers/', '/.next/', '/scripts/', '/.superpowers/'],
     // three/addons est publié en ESM : on laisse Jest le transformer.
     transformIgnorePatterns: ['/node_modules/(?!three/)'],
 };
