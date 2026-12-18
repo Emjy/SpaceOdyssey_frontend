@@ -26,6 +26,20 @@ describe('SpaceEngine', () => {
         engine.dispose();
     });
 
+    test('setData : des références inchangées (planets, galaxies) ne relancent ni la sélection de galaxie ni les lunes', () => {
+        const { engine } = makeEngine();
+        const planets = [];
+        const asteroids = [];
+        const galaxies = [];
+        engine.setData({ planets, asteroids, starSystems: [], galaxies });
+        engine.moonsDirty = false;
+        const applySpy = jest.spyOn(engine, 'applyGalaxySelection');
+        engine.setData({ planets, asteroids, starSystems: makeSystems(3), galaxies });
+        expect(applySpy).not.toHaveBeenCalled();
+        expect(engine.moonsDirty).toBe(false);
+        engine.dispose();
+    });
+
     test('dispose libère le renderer, retire le canvas et vide la scène', () => {
         const { engine, container, rendererFactory } = makeEngine();
         const scene = engine.scene;

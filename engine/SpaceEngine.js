@@ -125,13 +125,20 @@ export class SpaceEngine {
      * @param {{ planets?: object[], asteroids?: object[], starSystems?: object[], galaxies?: object[] }} data
      */
     setData(data = {}) {
+        // Seules les clés dont la référence change déclenchent du travail : l'adaptateur
+        // renvoie tout à chaque fois, et relancer la sélection de galaxie ou les lunes
+        // ferait clignoter l'image de galaxie et sauter la caméra.
+        const changed = (key) => key in data && data[key] !== this.data[key];
+        const starSystemsChanged = changed('starSystems');
+        const galaxiesChanged = changed('galaxies');
+        const bodiesChanged = changed('planets') || changed('asteroids');
         this.data = { ...this.data, ...data };
-        if (data.starSystems) {
+        if (starSystemsChanged && data.starSystems) {
             this.galaxy.addStarMarkers(data.starSystems);
             this.syncExoSystem();
         }
-        if ('galaxies' in data) this.applyGalaxySelection();
-        if ('planets' in data || 'asteroids' in data) {
+        if (galaxiesChanged) this.applyGalaxySelection();
+        if (bodiesChanged) {
             this.solar.setData({ planets: this.data.planets, asteroids: this.data.asteroids });
             this.solar.setSelection(this.view.selection);
             this.moonsDirty = true;
