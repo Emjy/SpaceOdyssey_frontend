@@ -6,6 +6,8 @@ import styles from '../styles/CatalogView.module.css';
 import { getMoonStubsFromPlanet, fetchBody } from '../lib/solarApi';
 import { GALAXIES, isGalaxyOverviewSelection } from '../data/galaxies';
 import InfinityLoader from './InfinityLoader';
+import { getMoonStretch } from '../lib/bodies';
+import { mulberry32, hashString } from '../engine/utils/random';
 
 const StarCanvas = dynamic(() => import('./StarCanvas'), { ssr: false });
 
@@ -82,59 +84,6 @@ function normalizeAssetName(value) {
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9]+/g, '');
-}
-
-function parseBodyDimensions(dimension) {
-    if (typeof dimension !== 'string') return null;
-    const values = dimension
-        .match(/-?\d+(?:[.,]\d+)?/g)
-        ?.map((value) => Number.parseFloat(value.replace(',', '.')))
-        .filter((value) => Number.isFinite(value) && value > 0);
-    if (!values || values.length < 3) return null;
-    return values.slice(0, 3);
-}
-
-function clampMoonStretch(x = 1, y = 1, z = 1) {
-    return {
-        x: Math.max(0.9, Math.min(1.1, x)),
-        y: Math.max(0.9, Math.min(1.1, y)),
-        z: Math.max(0.9, Math.min(1.1, z)),
-    };
-}
-
-function getMoonStretch(body) {
-    const parsedDimensions = parseBodyDimensions(body?.dimension);
-    const meanRadius = body?.meanRadius;
-    if (Number.isFinite(meanRadius) && meanRadius >= 300) return null;
-    const dampFactor = !Number.isFinite(meanRadius) ? 0.55 : meanRadius > 650 ? 0.28 : meanRadius > 350 ? 0.4 : 0.6;
-
-    if (parsedDimensions) {
-        const [x, y, z] = parsedDimensions;
-        const avg = (x + y + z) / 3;
-        if (avg > 0) {
-            const raw = {
-                x: 1 + ((x / avg) - 1) * dampFactor,
-                y: 1 + ((y / avg) - 1) * dampFactor,
-                z: 1 + ((z / avg) - 1) * dampFactor,
-            };
-            return clampMoonStretch(raw.x, raw.y, raw.z);
-        }
-    }
-
-    const equaRadius = body?.equaRadius;
-    const polarRadius = body?.polarRadius;
-    if (Number.isFinite(meanRadius) && meanRadius > 0) {
-        const equatorialRatio = Number.isFinite(equaRadius) && equaRadius > 0 ? equaRadius / meanRadius : 1;
-        const polarRatio = Number.isFinite(polarRadius) && polarRadius > 0 ? polarRadius / meanRadius : 1;
-        const raw = {
-            x: 1 + (equatorialRatio - 1) * dampFactor,
-            y: 1 + (polarRatio - 1) * dampFactor,
-            z: 1 + (equatorialRatio - 1) * dampFactor,
-        };
-        return clampMoonStretch(raw.x, raw.y, raw.z);
-    }
-
-    return null;
 }
 
 function getMoonCatalogTone(body) {
@@ -263,16 +212,6 @@ function getSpectralClass(teff) {
 
 // ── Génération de texture canvas (même algo que la vue orbitale) ──────────
 
-function _rng32(a) {
-    let s = a >>> 0;
-    return () => {
-        s = (s + 0x6D2B79F5) >>> 0;
-        let t = Math.imul(s ^ (s >>> 15), 1 | s);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
 function hexToRgbObj(hex) {
     if (!hex || hex.length < 7) return { r: 0.5, g: 0.5, b: 0.5 };
     return {
@@ -290,14 +229,8 @@ function _shift(col, factor) {
     return { r: Math.min(1, col.r * factor), g: Math.min(1, col.g * factor), b: Math.min(1, col.b * factor) };
 }
 
-function hashStr(str) {
-    let h = 0;
-    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) & 0xffffffff;
-    return Math.abs(h);
-}
-
 function drawExoPlanetCanvas(ctx, visualType, baseColor, seed, size) {
-    const rng = _rng32(seed);
+    const rng = mulberry32(seed);
     const c = hexToRgbObj(baseColor);
     const shifted = (f) => _shift(c, f);
     const addSoftBlob = (x, y, r, col, alpha = 0.18) => {
@@ -582,7 +515,7 @@ const EXO_VISUAL_TYPES = new Set(['gas-giant', 'lava-world', 'ice-world', 'tempe
 
 function ExoPlanetSphere({ visualType, color, name, size }) {
     const canvasRef = React.useRef(null);
-    const seed = React.useMemo(() => hashStr(name ?? 'unknown'), [name]);
+    const seed = React.useMemo(() => hashString(name ?? 'unknown'), [name]);
     React.useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;

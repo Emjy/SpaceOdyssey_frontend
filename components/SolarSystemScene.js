@@ -7,1142 +7,19 @@ import { fetchBody, getMoonStubsFromPlanet } from '../lib/solarApi';
 import { EXTRA_STAR_SYSTEMS } from '../data/starSystems';
 import { getGalaxyBySelection } from '../data/galaxies';
 import { random, now as clockNow, isTestMode } from '../lib/testMode';
+import { PLANET_DATA, MOON_TEXTURE_BASE, DEFAULT_CAM_DIST, MOON_VISIBLE_SIZE_FACTOR, MOON_VISIBLE_SIZE_MIN, MOON_VISIBLE_SIZE_MAX_FACTOR, MOON_FOCUS_MIN_RADIUS, SELECTED_MOON_VISIBLE_MIN, SUN_RADIUS, GALAXY_ROTATION_SPEED, GALAXY_HALO_ROTATION_SPEED, GALAXY_SUN_ORBIT_RADIUS, GALAXY_SUN_FOCUS_DISTANCE, GALAXY_TO_SOLAR_APPROACH_STEP, GALAXY_TO_SOLAR_FADE_TRIGGER, SOLAR_SYSTEM_INTRO_STEP, SOLAR_SYSTEM_DEFAULT_POSITION, SOLAR_SYSTEM_INTRO_POSITION, FRAME_TIME_60FPS, GALAXY_IDLE_FPS, SOLAR_SYSTEM_IDLE_FPS, INTERACTION_BOOST_MS, SUN_PULSE_SPEED } from '../engine/config';
+import { hashString } from '../engine/utils/random';
+import { makeStarShaderMaterial } from '../engine/materials/starShader';
+import { makeExoPlanetTexture } from '../engine/materials/exoPlanetTexture';
+import { makePlanetAtmosphere, makePlanetClouds, makePlanetRings } from '../engine/materials/planetLayers';
+import { makeTrailArc, makeSphere, makeDashedCircle } from '../engine/geometry/primitives';
+import { disposeObject3D } from '../engine/utils/dispose';
+import { getMoonColor, makeMoonMesh } from '../engine/geometry/moonShape';
+import { getObjectRenderRadius, getDistanceForScreenFraction } from '../engine/scale/screenFraction';
+import { primeBoilingMesh, updateBoilingMesh } from '../engine/geometry/boiling';
+import { makeStarSpriteTexture, makeExternalGalaxyVignette, computeGalaxyPlaneSize, makeSelectionRingTexture } from '../engine/materials/sprites';
+import { getCompressedPlanetRadius, getCompressedPlanetSpeed, getCompressedMoonRadius, getCompressedMoonSpeed, getOrbitalInclination } from '../engine/scale/compressedScale';
 
-// ─── Config ───────────────────────────────────────────────────────────────────
-
-const USE_3D_GALAXY = false; // passer à true pour réactiver le rendu 3D procédural
-
-const PLANET_DATA = [
-    //                                                                               tilt(°)  rotDir (+1=prograde, -1=rétrograde)
-    { name: 'mercure', r: 10, size: 0.15, color: '#c8c8c8', emissive: '#555555', speed: 0.16,  tilt:   0.03, rotDir:  1 },
-    { name: 'venus',   r: 13, size: 0.35, color: '#f0d080', emissive: '#6b4a00', speed: 0.10,  tilt: 177.4,  rotDir: -1 },
-    { name: 'terre',   r: 16, size: 0.38, color: '#4a80c0', emissive: '#0a2a50', speed: 0.07,  tilt:  23.44, rotDir:  1 },
-    { name: 'mars',    r: 19, size: 0.22, color: '#d05010', emissive: '#501800', speed: 0.04,  tilt:  25.19, rotDir:  1 },
-    { name: 'jupiter', r: 28, size: 1.40, color: '#d8a060', emissive: '#4a2800', speed: 0.016, tilt:   3.13, rotDir:  1 },
-    { name: 'saturne', r: 36, size: 1.20, color: '#ede0a0', emissive: '#504000', speed: 0.010, tilt:  26.73, rotDir:  1, rings: { innerScale: 1.11, outerScale: 2.32, color: '#d4c088', opacity: 1.00, texturePath: '/textures/planets/saturne_anneaux.png' } },
-    { name: 'uranus',  r: 45, size: 0.75, color: '#88eef0', emissive: '#104050', speed: 0.006, tilt:  97.77, rotDir: -1, rings: { innerScale: 1.58, outerScale: 2.05, color: '#c9efe6', opacity: 0.18 } },
-    { name: 'neptune', r: 52, size: 0.72, color: '#3355e8', emissive: '#0c1555', speed: 0.004, tilt:  28.32, rotDir:  1, rings: { innerScale: 1.82, outerScale: 2.18, color: '#8aa0c8', opacity: 0.14 } },
-    { name: 'pluton',  r: 58, size: 0.12, color: '#9a8070', emissive: '#302520', speed: 0.002, tilt: 122.53, rotDir: -1 },
-];
-
-// Convention : /textures/moons/{api_id}.jpg
-// Ajouter un fichier dans ce dossier suffit — aucune modif de code requise.
-const MOON_TEXTURE_BASE = '/textures/moons';
-
-const DEFAULT_CAM_DIST = 90;
-const PLANET_ORBIT_MIN = 10;
-const PLANET_ORBIT_MAX = 58;
-const PLANET_SPEED_MIN = 0.002;
-const PLANET_SPEED_MAX = 0.16;
-const MOON_ORBIT_MIN = 1.2;
-const MOON_ORBIT_MAX = 7.8;
-const MOON_SPEED_MIN = 0.03;
-const MOON_SPEED_MAX = 0.18;
-const TARGET_SCREEN_FRACTION = 0.5;
-const MOON_VISIBLE_SIZE_FACTOR = 2.4;
-const MOON_VISIBLE_SIZE_MIN = 0.018;
-const MOON_VISIBLE_SIZE_MAX_FACTOR = 0.12;
-const MOON_FOCUS_MIN_RADIUS = 0.035;
-const SELECTED_MOON_VISIBLE_MIN = 0.018;
-const SUN_RADIUS = 5.5;
-const GALAXY_ROTATION_SPEED = 0.00028;
-const GALAXY_HALO_ROTATION_SPEED = 0.00004;
-const GALAXY_SUN_ORBIT_RADIUS = 64;
-const GALAXY_SUN_FOCUS_DISTANCE = 6.2;
-const GALAXY_TO_SOLAR_APPROACH_STEP = 0.008;
-const GALAXY_TO_SOLAR_FADE_TRIGGER = 0.58;
-const SOLAR_SYSTEM_INTRO_STEP = 0.012;
-const SOLAR_SYSTEM_DEFAULT_POSITION = { x: 0, y: 24, z: 36 };
-const SOLAR_SYSTEM_INTRO_POSITION = { x: 0, y: 62, z: 118 };
-const FRAME_TIME_60FPS = 1000 / 60;
-const GALAXY_IDLE_FPS = 48;
-const SOLAR_SYSTEM_IDLE_FPS = 36;
-const INTERACTION_BOOST_MS = 900;
-const SUN_BOIL_AMPLITUDE = 0.2;
-const SUN_BOIL_SPEED = 0.00115;
-const SUN_PULSE_SPEED = 0.00062;
-const IRREGULAR_MOON_SHAPES = {
-    phobos: { seed: 1.73, amplitude: 0.22 },
-    deimos: { seed: 4.21, amplitude: 0.14 },
-};
-
-// ─── Texture procédurale d'étoile ────────────────────────────────────────────
-
-// ─── Shader procédural étoile exo ────────────────────────────────────────────
-// Tout est calculé en espace 3D : pas de couture UV, rendu naturel.
-
-function _mulberry32(a) {
-    let s = a >>> 0;
-    return () => {
-        s = (s + 0x6D2B79F5) >>> 0;
-        let t = Math.imul(s ^ (s >>> 15), 1 | s);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
-function makeStarShaderMaterial(hexColor, hexEmissive, activity, radius) {
-    return new THREE.ShaderMaterial({
-        uniforms: {
-            uColor:     { value: new THREE.Color(hexColor) },
-            uEmissive:  { value: new THREE.Color(hexEmissive) },
-            uTime:      { value: 0 },
-            uActivity:  { value: activity },
-            uAmplitude: { value: radius * 0.022 },
-        },
-        vertexShader: /* glsl */`
-            uniform float uTime;
-            uniform float uAmplitude;
-            varying vec3  vNormal;
-            varying vec3  vWorldPos;
-
-            float h(vec3 p) {
-                p  = fract(p * 0.3183099 + 0.1);
-                p *= 17.0;
-                return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-            }
-            float fbm(vec3 p) {
-                float v = 0.0, a = 0.5;
-                for (int i = 0; i < 3; i++) {
-                    v += a * h(p);
-                    p  = p * 2.1 + vec3(5.2, 1.3, 8.7);
-                    a *= 0.5;
-                }
-                return v;
-            }
-
-            void main() {
-                // Normal en world space (même espace que cameraPosition)
-                vNormal = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
-                vec3 n  = normalize(position);
-                float t = uTime * 0.00032;
-                float d = (fbm(n * 4.5 + vec3(t, t * 0.71, t * 1.3)) - 0.5) * uAmplitude;
-                vec3 displaced = position + normal * d;
-                vec4 wp = modelMatrix * vec4(displaced, 1.0);
-                vWorldPos   = wp.xyz;
-                gl_Position = projectionMatrix * viewMatrix * wp;
-            }
-        `,
-        fragmentShader: /* glsl */`
-            uniform vec3  uColor;
-            uniform vec3  uEmissive;
-            uniform float uTime;
-            uniform float uActivity;
-            varying vec3  vNormal;
-            varying vec3  vWorldPos;
-
-            float h(vec3 p) {
-                p  = fract(p * 0.3183099 + 0.1);
-                p *= 17.0;
-                return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-            }
-            float n3(vec3 p) {
-                vec3 i = floor(p), f = fract(p);
-                f = f * f * (3.0 - 2.0 * f);
-                return mix(
-                    mix(mix(h(i),             h(i+vec3(1,0,0)), f.x),
-                        mix(h(i+vec3(0,1,0)), h(i+vec3(1,1,0)), f.x), f.y),
-                    mix(mix(h(i+vec3(0,0,1)), h(i+vec3(1,0,1)), f.x),
-                        mix(h(i+vec3(0,1,1)), h(i+vec3(1,1,1)), f.x), f.y),
-                    f.z);
-            }
-            float fbm(vec3 p) {
-                float v = 0.0, a = 0.5;
-                for (int i = 0; i < 4; i++) {
-                    v += a * n3(p);
-                    p  = p * 2.3 + vec3(5.2, 1.3, 8.7);
-                    a *= 0.5;
-                }
-                return v;
-            }
-
-            void main() {
-                vec3  N    = normalize(vNormal);
-                vec3  V    = normalize(cameraPosition - vWorldPos);
-                float NdV  = max(dot(N, V), 0.0);
-
-                // Granulation convective multi-octave, animée lentement
-                float t    = uTime * 0.00028;
-                float gran = fbm(N * 7.0 + vec3(t, t * 0.74, t * 1.29));
-                // Cellules : centre brillant, intergranulaire sombre
-                float cell = smoothstep(0.35, 0.72, gran);
-                float surf = 0.78 + cell * 0.32;
-
-                // Taches stellaires — petites, position lentement dérivante
-                float spots = 1.0;
-                if (uActivity > 0.05) {
-                    float st = uTime * 0.000035;
-                    for (int i = 0; i < 6; i++) {
-                        float fi  = float(i);
-                        vec3 axis = normalize(vec3(
-                            sin(fi * 2.13 + 1.3 + st * (0.8 + fi * 0.15)),
-                            cos(fi * 1.74 + 0.9),
-                            sin(fi * 3.31 + 1.5 + st * 0.6)
-                        ));
-                        float dotNA = dot(N, axis);
-                        float sz    = 0.018 + h(vec3(fi, 1.5, 2.2)) * 0.028;
-                        float edge  = smoothstep(sz * 2.2, sz * 0.5, 1.0 - dotNA);
-                        spots      -= uActivity * 0.38 * edge;
-                    }
-                    spots = max(spots, 0.42);
-                }
-
-                // Limb darkening — basé dot(N,V), zéro couture UV
-                float limb = pow(NdV, 0.55);
-                float dark = mix(0.22, 1.0, limb);
-
-                // Légère surbrillance du centre (corona naissante)
-                float core = pow(NdV, 2.5) * 0.12;
-
-                vec3 col = uColor * surf * spots * dark;
-                col     += uEmissive * (0.14 + core) * limb;
-
-                gl_FragColor = vec4(col, 1.0);
-            }
-        `,
-    });
-}
-
-// ─── Texture procédurale de planète exo ──────────────────────────────────────
-
-const _planetTexCache = new Map();
-
-function _hashStr(str) {
-    let h = 0;
-    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) & 0xffffffff;
-    return Math.abs(h);
-}
-
-function makeExoPlanetTexture(visualType, baseColor, seed, size = 256) {
-    const key = `${visualType}|${seed}`;
-    if (_planetTexCache.has(key)) return _planetTexCache.get(key);
-
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    const rng = _mulberry32(seed);
-
-    const c = new THREE.Color(baseColor);
-    const toRgba = (col, a) =>
-        `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},${a.toFixed(3)})`;
-    const shifted = (factor) => {
-        const nc = c.clone();
-        nc.r = Math.min(1, nc.r * factor);
-        nc.g = Math.min(1, nc.g * factor);
-        nc.b = Math.min(1, nc.b * factor);
-        return nc;
-    };
-
-    // Fond de base
-    ctx.fillStyle = toRgba(c, 1);
-    ctx.fillRect(0, 0, size, size);
-
-    if (visualType === 'gas-giant') {
-        // Bandes horizontales turbulentes (style Jupiter/Saturne)
-        const numBands = 9 + Math.floor(rng() * 7);
-        for (let b = 0; b < numBands; b++) {
-            const yFrac = b / numBands;
-            const bandH = (size / numBands) * (0.65 + rng() * 0.7);
-            const col   = shifted(0.72 + rng() * 0.58);
-            const amp   = 4 + rng() * 10;
-            const freq  = 2 + rng() * 5;
-            const phase = rng() * Math.PI * 2;
-            ctx.beginPath();
-            ctx.moveTo(0, yFrac * size);
-            for (let x = 0; x <= size; x += 2) {
-                ctx.lineTo(x, yFrac * size + Math.sin((x / size) * freq * Math.PI * 2 + phase) * amp);
-            }
-            for (let x = size; x >= 0; x -= 2) {
-                ctx.lineTo(x, yFrac * size + bandH + Math.sin((x / size) * freq * Math.PI * 2 + phase + 0.5) * amp);
-            }
-            ctx.closePath();
-            ctx.fillStyle = toRgba(col, 0.45 + rng() * 0.35);
-            ctx.fill();
-        }
-        // Grande tache ovale (si présente)
-        if (rng() > 0.35) {
-            const sx = rng() * size;
-            const sy = (0.25 + rng() * 0.5) * size;
-            const rx = 14 + rng() * 26;
-            const ry = rx * (0.35 + rng() * 0.35);
-            const spotCol = shifted(rng() > 0.5 ? 0.5 : 1.55);
-            const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, rx);
-            grad.addColorStop(0,   toRgba(spotCol, 0.7));
-            grad.addColorStop(0.6, toRgba(spotCol, 0.35));
-            grad.addColorStop(1,   'rgba(0,0,0,0)');
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
-            ctx.fill();
-        }
-    }
-
-    if (visualType === 'lava-world') {
-        // Réseau de fissures lumineuses récursif
-        const drawCrack = (x, y, angle, length, depth) => {
-            if (depth <= 0 || length < 3) return;
-            const ex = x + Math.cos(angle) * length;
-            const ey = y + Math.sin(angle) * length;
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(ex, ey);
-            ctx.strokeStyle = `rgba(255,${80 + depth * 20},0,${0.45 + depth * 0.12})`;
-            ctx.lineWidth = Math.max(0.4, depth * 0.7);
-            ctx.stroke();
-            // Lueur externe
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(ex, ey);
-            ctx.strokeStyle = `rgba(255,60,0,${0.08 * depth})`;
-            ctx.lineWidth = depth * 3;
-            ctx.stroke();
-            const branches = 1 + Math.floor(rng() * 2);
-            for (let i = 0; i < branches; i++) {
-                drawCrack(ex, ey, angle + (rng() - 0.5) * 1.3, length * (0.45 + rng() * 0.38), depth - 1);
-            }
-        };
-        const numCracks = 4 + Math.floor(rng() * 6);
-        for (let i = 0; i < numCracks; i++) {
-            drawCrack(rng() * size, rng() * size, rng() * Math.PI * 2, 22 + rng() * 42, 4);
-        }
-        // Lacs de lave
-        const numPools = 2 + Math.floor(rng() * 5);
-        for (let i = 0; i < numPools; i++) {
-            const px = rng() * size;
-            const py = rng() * size;
-            const pr = 2 + rng() * 9;
-            const grad = ctx.createRadialGradient(px, py, 0, px, py, pr);
-            grad.addColorStop(0,   'rgba(255,200,60,0.95)');
-            grad.addColorStop(0.4, 'rgba(255,80,0,0.65)');
-            grad.addColorStop(1,   'rgba(0,0,0,0)');
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(px, py, pr, 0, Math.PI * 2);
-            ctx.fill();
-        }
-    }
-
-    if (visualType === 'ice-world') {
-        // Fond glacé légèrement voilé
-        ctx.fillStyle = 'rgba(210,235,255,0.25)';
-        ctx.fillRect(0, 0, size, size);
-        // Craquelures de glace (ridges bleutés)
-        const iceBlue = new THREE.Color('#4488bb');
-        const numRidges = 14 + Math.floor(rng() * 16);
-        for (let i = 0; i < numRidges; i++) {
-            const x1 = rng() * size, y1 = rng() * size;
-            const x2 = rng() * size, y2 = rng() * size;
-            const cpx = (x1 + x2) / 2 + (rng() - 0.5) * 50;
-            const cpy = (y1 + y2) / 2 + (rng() - 0.5) * 50;
-            ctx.beginPath();
-            ctx.moveTo(x1, y1);
-            ctx.quadraticCurveTo(cpx, cpy, x2, y2);
-            ctx.strokeStyle = toRgba(iceBlue, 0.08 + rng() * 0.18);
-            ctx.lineWidth = 0.5 + rng() * 2;
-            ctx.stroke();
-        }
-        // Taches glacées variées
-        for (let i = 0; i < 35; i++) {
-            const x = rng() * size, y = rng() * size;
-            const r = 6 + rng() * 28;
-            const col = shifted(rng() > 0.5 ? 1.18 : 0.88);
-            const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-            grad.addColorStop(0, toRgba(col, 0.22));
-            grad.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, Math.PI * 2);
-            ctx.fill();
-        }
-    }
-
-    if (visualType === 'temperate') {
-        // Continents avec variation de relief
-        const landColor = new THREE.Color('#4a7830');
-        const desertColor = new THREE.Color('#c8a060');
-        const numContinents = 2 + Math.floor(rng() * 4);
-        for (let cont = 0; cont < numContinents; cont++) {
-            const cx = rng() * size;
-            const cy = rng() * size;
-            const nPts = 7 + Math.floor(rng() * 6);
-            const baseR = 18 + rng() * 48;
-            const isDesert = rng() > 0.7;
-            const col = isDesert ? desertColor : landColor;
-            ctx.beginPath();
-            for (let pi = 0; pi <= nPts; pi++) {
-                const angle = (pi / nPts) * Math.PI * 2;
-                const r = baseR * (0.45 + rng() * 0.75);
-                const x = cx + Math.cos(angle) * r;
-                const y = cy + Math.sin(angle) * r;
-                pi === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-            }
-            ctx.closePath();
-            ctx.fillStyle = toRgba(col, 0.88);
-            ctx.fill();
-            // Relief intérieur
-            for (let h = 0; h < 3; h++) {
-                const hx = cx + (rng() - 0.5) * baseR * 0.55;
-                const hy = cy + (rng() - 0.5) * baseR * 0.55;
-                const hr = baseR * (0.18 + rng() * 0.28);
-                const highlightCol = new THREE.Color(isDesert ? '#e8c080' : '#6a9845');
-                const hGrad = ctx.createRadialGradient(hx, hy, 0, hx, hy, hr);
-                hGrad.addColorStop(0, toRgba(highlightCol, 0.42));
-                hGrad.addColorStop(1, 'rgba(0,0,0,0)');
-                ctx.fillStyle = hGrad;
-                ctx.beginPath();
-                ctx.arc(hx, hy, hr, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-        // Calottes polaires (haut/bas de la texture = pôles)
-        const icePole = new THREE.Color('#e8f4ff');
-        [[0, 1], [size, -1]].forEach(([yEdge, dir]) => {
-            const poleH = 14 + rng() * 22;
-            const grad = ctx.createLinearGradient(0, yEdge, 0, yEdge + dir * poleH);
-            grad.addColorStop(0, toRgba(icePole, 0.85));
-            grad.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, dir > 0 ? 0 : size - poleH, size, poleH);
-        });
-    }
-
-    if (visualType === 'rocky') {
-        // Cratères d'impact
-        const numCraters = 6 + Math.floor(rng() * 14);
-        for (let i = 0; i < numCraters; i++) {
-            const cx = rng() * size;
-            const cy = rng() * size;
-            const cr = 3 + rng() * 22;
-            // Anneau lumineux (bordure)
-            const rimGrad = ctx.createRadialGradient(cx, cy, cr * 0.72, cx, cy, cr * 1.12);
-            rimGrad.addColorStop(0,   toRgba(shifted(1.18), 0.55));
-            rimGrad.addColorStop(1,   'rgba(0,0,0,0)');
-            ctx.fillStyle = rimGrad;
-            ctx.beginPath();
-            ctx.arc(cx, cy, cr * 1.12, 0, Math.PI * 2);
-            ctx.fill();
-            // Creux sombre
-            const depthGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, cr * 0.9);
-            depthGrad.addColorStop(0,   toRgba(shifted(0.55), 0.72));
-            depthGrad.addColorStop(0.7, toRgba(shifted(0.72), 0.45));
-            depthGrad.addColorStop(1,   'rgba(0,0,0,0)');
-            ctx.fillStyle = depthGrad;
-            ctx.beginPath();
-            ctx.arc(cx, cy, cr * 0.9, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        // Variations de surface (régions géologiques)
-        for (let i = 0; i < 18; i++) {
-            const x = rng() * size, y = rng() * size;
-            const r = 6 + rng() * 18;
-            const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-            grad.addColorStop(0, toRgba(shifted(0.82 + rng() * 0.36), 0.22));
-            grad.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, Math.PI * 2);
-            ctx.fill();
-        }
-    }
-
-    // Assombrissement au limbe (toutes planètes)
-    const half = size / 2;
-    const lGrad = ctx.createRadialGradient(half, half, half * 0.22, half, half, half * 0.99);
-    lGrad.addColorStop(0,    'rgba(0,0,0,0)');
-    lGrad.addColorStop(0.65, 'rgba(0,0,0,0.05)');
-    lGrad.addColorStop(0.88, 'rgba(0,0,0,0.28)');
-    lGrad.addColorStop(1.0,  'rgba(0,0,0,0.62)');
-    ctx.fillStyle = lGrad;
-    ctx.fillRect(0, 0, size, size);
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    _planetTexCache.set(key, tex);
-    return tex;
-}
-
-function makePlanetAtmosphere(planetRadius, hexColor) {
-    const c = new THREE.Color(hexColor);
-    return new THREE.Mesh(
-        new THREE.SphereGeometry(planetRadius * 1.04, 28, 28),
-        new THREE.MeshPhongMaterial({
-            color: c,
-            emissive: c,
-            emissiveIntensity: 0.06,
-            transparent: true,
-            opacity: 0.09,
-            side: THREE.BackSide,
-            depthWrite: false,
-        })
-    );
-}
-
-function makePlanetClouds(planetRadius, seed, size = 256) {
-    const cloudKey = `clouds|${seed % 6}`;
-    let cloudTex;
-    if (_planetTexCache.has(cloudKey)) {
-        cloudTex = _planetTexCache.get(cloudKey);
-    } else {
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        const rng = _mulberry32(seed + 0xCAFE1234);
-        ctx.clearRect(0, 0, size, size);
-        const numClouds = 28 + Math.floor(rng() * 22);
-        for (let i = 0; i < numClouds; i++) {
-            const x = rng() * size;
-            const y = rng() * size;
-            const r = 8 + rng() * 24;
-            const alpha = 0.18 + rng() * 0.42;
-            const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-            grad.addColorStop(0,   `rgba(255,255,255,${alpha.toFixed(3)})`);
-            grad.addColorStop(0.5, `rgba(255,255,255,${(alpha * 0.45).toFixed(3)})`);
-            grad.addColorStop(1,   'rgba(255,255,255,0)');
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        cloudTex = new THREE.CanvasTexture(canvas);
-        cloudTex.colorSpace = THREE.SRGBColorSpace;
-        _planetTexCache.set(cloudKey, cloudTex);
-    }
-    return new THREE.Mesh(
-        new THREE.SphereGeometry(planetRadius * 1.018, 28, 28),
-        new THREE.MeshPhongMaterial({
-            map: cloudTex,
-            transparent: true,
-            opacity: 0.52,
-            depthWrite: false,
-        })
-    );
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-// Arc de traîne 180° avec dégradé.
-// reversed=false : φ=0 sombre (queue), φ=π lumineux (tête à la planète) — arc.rotation.y = Math.PI - angle
-// reversed=true  : φ=0 lumineux (tête à la lune),  φ=π sombre (queue)   — arc.rotation.y = -angle
-function makeTrailArc(radius, color = 0xffffff, opacity = 0.4, reversed = false) {
-    const N = 128;
-    const pts = new THREE.EllipseCurve(0, 0, radius, radius, 0, Math.PI, false, 0)
-        .getPoints(N)
-        .map(p => new THREE.Vector3(p.x, 0, p.y));
-    const geo = new THREE.BufferGeometry().setFromPoints(pts);
-
-    const c = new THREE.Color(color);
-    const colorArr = new Float32Array((N + 1) * 3);
-    for (let i = 0; i <= N; i++) {
-        const t = reversed ? 1 - i / N : i / N;
-        colorArr[i * 3]     = c.r * t;
-        colorArr[i * 3 + 1] = c.g * t;
-        colorArr[i * 3 + 2] = c.b * t;
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(colorArr, 3));
-
-    const mat = new THREE.LineBasicMaterial({
-        vertexColors: true,
-        opacity,
-        transparent: true,
-        depthWrite: false,
-        linewidth: 2,
-    });
-    return new THREE.Line(geo, mat);
-}
-
-// Libère la mémoire GPU d'un sous-graphe (géométries, matériaux, textures).
-// Les textures marquées userData.shared (réutilisées ailleurs) sont conservées.
-function disposeObject3D(root) {
-    if (!root) return;
-    const seen = new Set();
-    root.traverse((obj) => {
-        if (obj.geometry && !seen.has(obj.geometry)) {
-            seen.add(obj.geometry);
-            obj.geometry.dispose();
-        }
-        const materials = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
-        materials.forEach((mat) => {
-            if (seen.has(mat)) return;
-            seen.add(mat);
-            Object.values(mat).forEach((value) => {
-                if (value?.isTexture && !value.userData?.shared && !seen.has(value)) {
-                    seen.add(value);
-                    value.dispose();
-                }
-            });
-            if (mat.uniforms) {
-                Object.values(mat.uniforms).forEach(({ value }) => {
-                    if (value?.isTexture && !value.userData?.shared && !seen.has(value)) {
-                        seen.add(value);
-                        value.dispose();
-                    }
-                });
-            }
-            mat.dispose();
-        });
-    });
-}
-
-function makeSphere(radius, color, emissive, segments = radius >= 3 ? 64 : radius >= 0.6 ? 48 : radius >= 0.18 ? 32 : 24) {
-    const geo = new THREE.SphereGeometry(radius, segments, segments);
-    const mat = new THREE.MeshPhongMaterial({
-        color:             new THREE.Color(color),
-        emissive:          new THREE.Color(emissive),
-        emissiveIntensity: 2.5,
-        specular:          new THREE.Color(0x2a2a3e),
-        shininess:         18,
-        transparent:       true,
-        opacity:           1.0,
-    });
-    return new THREE.Mesh(geo, mat);
-}
-
-function parseBodyDimensions(dimension) {
-    if (typeof dimension !== 'string') return null;
-
-    const values = dimension
-        .match(/-?\d+(?:[.,]\d+)?/g)
-        ?.map((value) => Number.parseFloat(value.replace(',', '.')))
-        .filter((value) => Number.isFinite(value) && value > 0);
-
-    if (!values || values.length < 3) return null;
-    return values.slice(0, 3);
-}
-
-function normalizeStretch(x = 1, y = 1, z = 1) {
-    return {
-        x: THREE.MathUtils.clamp(x, 0.9, 1.1),
-        y: THREE.MathUtils.clamp(y, 0.9, 1.1),
-        z: THREE.MathUtils.clamp(z, 0.9, 1.1),
-    };
-}
-
-function getMoonStretch(moonBody) {
-    const parsedDimensions = parseBodyDimensions(moonBody?.dimension);
-    const meanRadius = moonBody?.meanRadius;
-    if (Number.isFinite(meanRadius) && meanRadius >= 300) return null;
-    const dampFactor = !Number.isFinite(meanRadius) ? 0.55 : meanRadius > 650 ? 0.28 : meanRadius > 350 ? 0.4 : 0.6;
-    if (parsedDimensions) {
-        const [x, y, z] = parsedDimensions;
-        const avg = (x + y + z) / 3;
-        if (avg > 0) {
-            return normalizeStretch(
-                1 + ((x / avg) - 1) * dampFactor,
-                1 + ((y / avg) - 1) * dampFactor,
-                1 + ((z / avg) - 1) * dampFactor
-            );
-        }
-    }
-
-    const equaRadius = moonBody?.equaRadius;
-    const polarRadius = moonBody?.polarRadius;
-    if (Number.isFinite(meanRadius) && meanRadius > 0) {
-        const equatorialRatio = Number.isFinite(equaRadius) && equaRadius > 0 ? equaRadius / meanRadius : 1;
-        const polarRatio = Number.isFinite(polarRadius) && polarRadius > 0 ? polarRadius / meanRadius : 1;
-        return normalizeStretch(
-            1 + (equatorialRatio - 1) * dampFactor,
-            1 + (polarRatio - 1) * dampFactor,
-            1 + (equatorialRatio - 1) * dampFactor
-        );
-    }
-
-    return null;
-}
-
-function applyMoonStretch(geometry, stretch) {
-    if (!stretch) return;
-
-    const position = geometry.attributes.position;
-    const vertex = new THREE.Vector3();
-
-    for (let i = 0; i < position.count; i++) {
-        vertex.fromBufferAttribute(position, i);
-        vertex.set(
-            vertex.x * stretch.x,
-            vertex.y * stretch.y,
-            vertex.z * stretch.z
-        );
-        position.setXYZ(i, vertex.x, vertex.y, vertex.z);
-    }
-
-    position.needsUpdate = true;
-}
-
-function deformMoonGeometry(geometry, { seed, amplitude }) {
-    const position = geometry.attributes.position;
-    const normal = geometry.attributes.normal;
-    const vertex = new THREE.Vector3();
-    const direction = new THREE.Vector3();
-
-    for (let i = 0; i < position.count; i++) {
-        vertex.fromBufferAttribute(position, i);
-        direction.fromBufferAttribute(normal, i);
-
-        const waviness =
-            Math.sin((direction.x + seed) * 4.7) * 0.5 +
-            Math.cos((direction.y - seed * 0.7) * 5.9) * 0.3 +
-            Math.sin((direction.z + seed * 1.3) * 7.1) * 0.2;
-        const displacement = 1 + waviness * amplitude;
-
-        vertex.multiplyScalar(displacement);
-        position.setXYZ(i, vertex.x, vertex.y, vertex.z);
-    }
-
-    position.needsUpdate = true;
-    geometry.computeVertexNormals();
-}
-
-function getMoonColor(moonBody) {
-    const density = moonBody?.density;
-    const avgTemp = moonBody?.avgTemp;
-
-    let r = 0.69, g = 0.65, b = 0.62;
-    let er = 0.04, eg = 0.04, eb = 0.04;
-
-    if (Number.isFinite(density) && density > 0) {
-        if (density < 1.3) {
-            // Lune glacée (Enceladus, Mimas) : blanc-bleu
-            r = 0.80; g = 0.88; b = 0.95;
-            er = 0.05; eg = 0.07; eb = 0.10;
-        } else if (density < 1.8) {
-            // Glace/roche mixte (Titan, Rhea, Callisto) : gris-bleuté
-            r = 0.65; g = 0.68; b = 0.72;
-            er = 0.04; eg = 0.04; eb = 0.05;
-        } else if (density < 2.5) {
-            // Rocheuse (Ganymede, Triton) : gris moyen
-            r = 0.58; g = 0.55; b = 0.52;
-            er = 0.04; eg = 0.03; eb = 0.03;
-        } else if (density < 3.5) {
-            // Silicate dense (Luna, Europa) : gris-beige
-            r = 0.60; g = 0.58; b = 0.55;
-            er = 0.05; eg = 0.04; eb = 0.03;
-        } else {
-            // Très dense (métallique) : gris sombre
-            r = 0.50; g = 0.47; b = 0.43;
-            er = 0.04; eg = 0.03; eb = 0.02;
-        }
-    }
-
-    if (Number.isFinite(avgTemp) && avgTemp > 0) {
-        if (avgTemp < 100) {
-            r -= 0.06; b += 0.06;
-        } else if (avgTemp > 240) {
-            r += 0.05; g += 0.02; b -= 0.05;
-        }
-    }
-
-    const clamp = v => Math.max(0, Math.min(1, v));
-    const toHex = (rv, gv, bv) => {
-        const ri = Math.round(clamp(rv) * 255);
-        const gi = Math.round(clamp(gv) * 255);
-        const bi = Math.round(clamp(bv) * 255);
-        return `#${ri.toString(16).padStart(2, '0')}${gi.toString(16).padStart(2, '0')}${bi.toString(16).padStart(2, '0')}`;
-    };
-
-    return { color: toHex(r, g, b), emissive: toHex(er, eg, eb) };
-}
-
-function makeMoonMesh(moonId, moonBody, radius, color, emissive, segments = 24) {
-    const mesh = makeSphere(radius, color, emissive, segments);
-    const stretch = getMoonStretch(moonBody);
-    const shapePreset = IRREGULAR_MOON_SHAPES[moonId];
-
-    applyMoonStretch(mesh.geometry, stretch);
-
-    if (shapePreset) {
-        deformMoonGeometry(mesh.geometry, shapePreset);
-    } else if (stretch) {
-        mesh.geometry.computeVertexNormals();
-    }
-
-    mesh.geometry.computeBoundingSphere();
-    mesh.userData.renderRadius = mesh.geometry.boundingSphere?.radius ?? radius;
-    return mesh;
-}
-
-function getObjectRenderRadius(mesh) {
-    return mesh?.userData?.renderRadius
-        ?? mesh?.geometry?.boundingSphere?.radius
-        ?? mesh?.geometry?.parameters?.radius
-        ?? null;
-}
-
-function primeBoilingMesh(mesh, amplitude = SUN_BOIL_AMPLITUDE) {
-    const geometry = mesh?.geometry;
-    const position = geometry?.attributes?.position;
-    if (!geometry || !position) return;
-
-    const basePositions = new Float32Array(position.array);
-    const directions = new Float32Array(position.count * 3);
-    const phases = new Float32Array(position.count);
-    const weights = new Float32Array(position.count);
-    const vertex = new THREE.Vector3();
-
-    for (let i = 0; i < position.count; i++) {
-        vertex.fromArray(basePositions, i * 3);
-        if (vertex.lengthSq() === 0) {
-            vertex.set(0, 1, 0);
-        } else {
-            vertex.normalize();
-        }
-
-        directions[i * 3] = vertex.x;
-        directions[i * 3 + 1] = vertex.y;
-        directions[i * 3 + 2] = vertex.z;
-
-        const harmonicSeed = vertex.x * 12.7 + vertex.y * 8.3 + vertex.z * 5.9;
-        phases[i] = harmonicSeed * Math.PI;
-        weights[i] = 0.58 + 0.42 * Math.abs(Math.sin(harmonicSeed * 1.73));
-    }
-
-    mesh.userData.boiling = {
-        amplitude,
-        basePositions,
-        directions,
-        phases,
-        weights,
-    };
-}
-
-function updateBoilingMesh(mesh, timeMs) {
-    const boiling = mesh?.userData?.boiling;
-    const geometry = mesh?.geometry;
-    const position = geometry?.attributes?.position;
-    if (!boiling || !geometry || !position) return;
-
-    const {
-        amplitude,
-        basePositions,
-        directions,
-        phases,
-        weights,
-    } = boiling;
-
-    const array = position.array;
-    const time = timeMs * SUN_BOIL_SPEED;
-
-    for (let i = 0; i < position.count; i++) {
-        const idx = i * 3;
-        const waveA = Math.sin(time + phases[i]);
-        const waveB = Math.cos(time * 1.83 + phases[i] * 1.37);
-        const waveC = Math.sin(time * 0.57 + phases[i] * 2.11);
-        const displacement = amplitude * weights[i] * (waveA * 0.52 + waveB * 0.3 + waveC * 0.18);
-
-        array[idx] = basePositions[idx] + directions[idx] * displacement;
-        array[idx + 1] = basePositions[idx + 1] + directions[idx + 1] * displacement;
-        array[idx + 2] = basePositions[idx + 2] + directions[idx + 2] * displacement;
-    }
-
-    position.needsUpdate = true;
-    geometry.computeVertexNormals();
-    geometry.computeBoundingSphere();
-    mesh.userData.renderRadius = geometry.boundingSphere?.radius ?? mesh.userData.renderRadius;
-}
-
-function makeStarSpriteTexture() {
-    const size = 128;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    gradient.addColorStop(0, 'rgba(255,255,255,1)');
-    gradient.addColorStop(0.16, 'rgba(255,246,228,0.96)');
-    gradient.addColorStop(0.4, 'rgba(255,220,170,0.42)');
-    gradient.addColorStop(1, 'rgba(255,255,255,0)');
-
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, size, size);
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-}
-
-function makeExternalGalaxyVignette(aspect = 1) {
-    const SIZE = 512;
-    const cx = SIZE / 2, cy = SIZE / 2;
-    const canvas = document.createElement('canvas');
-    canvas.width = SIZE; canvas.height = SIZE;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = 'black';
-    ctx.fillRect(0, 0, SIZE, SIZE);
-    // Ellipse dans le canvas qui apparaît comme un cercle sur le plan aspect:1.
-    // scale(1/aspect, 1) compresse l'axe X : un cercle pré-transform devient
-    // une ellipse (R/aspect × R) dans le canvas → cercle parfait en world space.
-    const R = SIZE * 0.47;
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(1 / aspect, 1);
-    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
-    grad.addColorStop(0,    'rgba(255,255,255,1)');
-    grad.addColorStop(0.32, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.64, 'rgba(255,255,255,0.30)');
-    grad.addColorStop(0.80, 'rgba(255,255,255,0.04)');
-    grad.addColorStop(1,    'rgba(255,255,255,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(-cx * aspect, -cy, SIZE * aspect, SIZE);
-    ctx.restore();
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, SIZE, SIZE);
-    return new THREE.CanvasTexture(canvas);
-}
-
-function computeGalaxyPlaneSize(camera) {
-    const GALAXY_CAM_Y = 220;
-    const vFovRad = THREE.MathUtils.degToRad(camera.fov);
-    const h = 2 * GALAXY_CAM_Y * Math.tan(vFovRad / 2);
-    return { w: h * camera.aspect, h };
-}
-
-function makeSelectionRingTexture() {
-    const size = 256;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    const cx = size / 2;
-    const cy = size / 2;
-    const R = size / 2 - 2;
-
-    // Soft disc fill
-    const fill = ctx.createRadialGradient(cx, cy, R * 0.55, cx, cy, R);
-    fill.addColorStop(0, 'rgba(255,255,255,0)');
-    fill.addColorStop(1, 'rgba(255,255,255,0.18)');
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Bright ring at the edge
-    const ring = ctx.createRadialGradient(cx, cy, R * 0.76, cx, cy, R);
-    ring.addColorStop(0, 'rgba(255,255,255,0)');
-    ring.addColorStop(0.42, 'rgba(255,255,255,0.88)');
-    ring.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = ring;
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.fill();
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-}
-
-function makeSoftDiscTexture({
-    innerColor = 'rgba(255,255,255,1)',
-    midColor = 'rgba(255,255,255,0.35)',
-    outerColor = 'rgba(255,255,255,0)',
-    size = 256,
-} = {}) {
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    gradient.addColorStop(0, innerColor);
-    gradient.addColorStop(0.45, midColor);
-    gradient.addColorStop(1, outerColor);
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, size, size);
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-}
-
-function makeGlowBandTexture({
-    centerColor = 'rgba(255,255,255,0.9)',
-    edgeColor = 'rgba(255,255,255,0)',
-    width = 512,
-    height = 80,
-} = {}) {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    ctx.clearRect(0, 0, width, height);
-
-    const puffCount = 28;
-    for (let i = 0; i < puffCount; i++) {
-        const t = i / (puffCount - 1);
-        const x = t * width + (random() - 0.5) * (width / puffCount) * 0.9;
-        const y = height * 0.5 + (random() - 0.5) * height * 0.18;
-        const radiusX = (width * (0.098 - t * 0.038)) * (0.82 + random() * 0.46);
-        const radiusY = (height * (0.52 - t * 0.17)) * (0.84 + random() * 0.36);
-        const alpha = 0.6 - t * 0.33 + random() * 0.07;
-
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.scale(1, radiusY / Math.max(radiusX, 1));
-        const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radiusX);
-        gradient.addColorStop(0, centerColor.replace(/[\d.]+\)\s*$/, `${Math.min(alpha + 0.18, 0.95)})`));
-        gradient.addColorStop(0.34, centerColor.replace(/[\d.]+\)\s*$/, `${Math.min(alpha, 0.9)})`));
-        gradient.addColorStop(0.72, centerColor.replace(/[\d.]+\)\s*$/, `${Math.max(alpha * 0.34, 0.06)})`));
-        gradient.addColorStop(1, edgeColor);
-        ctx.fillStyle = gradient;
-        ctx.fillRect(-radiusX, -radiusX, radiusX * 2, radiusX * 2);
-        ctx.restore();
-    }
-
-    const softAcross = ctx.createLinearGradient(0, 0, 0, height);
-    softAcross.addColorStop(0, 'rgba(255,255,255,0)');
-    softAcross.addColorStop(0.14, 'rgba(255,255,255,0.38)');
-    softAcross.addColorStop(0.5, 'rgba(255,255,255,1)');
-    softAcross.addColorStop(0.86, 'rgba(255,255,255,0.38)');
-    softAcross.addColorStop(1, 'rgba(255,255,255,0)');
-
-    ctx.globalCompositeOperation = 'destination-in';
-    ctx.fillStyle = softAcross;
-    ctx.fillRect(0, 0, width, height);
-
-    const alongFade = ctx.createLinearGradient(0, 0, width, 0);
-    alongFade.addColorStop(0, 'rgba(255,255,255,0.98)');
-    alongFade.addColorStop(0.1, 'rgba(255,255,255,1)');
-    alongFade.addColorStop(0.36, 'rgba(255,255,255,0.9)');
-    alongFade.addColorStop(0.7, 'rgba(255,255,255,0.54)');
-    alongFade.addColorStop(1, 'rgba(255,255,255,0.13)');
-    ctx.fillStyle = alongFade;
-    ctx.fillRect(0, 0, width, height);
-
-    ctx.globalCompositeOperation = 'source-over';
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-}
-
-function makePlanetRings(planetRadius, rings = {}) {
-    const inner = planetRadius * (rings.innerScale ?? 1.11);
-    const outer = planetRadius * (rings.outerScale ?? 2.32);
-    const geo = new THREE.RingGeometry(inner, outer, 128);
-
-    // Remapper les UVs pour une texture radiale (U=0 bord interne, U=1 bord externe)
-    const pos = geo.attributes.position;
-    const uv = geo.attributes.uv;
-    for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i), y = pos.getY(i);
-        const r = Math.sqrt(x * x + y * y);
-        uv.setXY(i, (r - inner) / (outer - inner), 0.5);
-    }
-    uv.needsUpdate = true;
-
-    const mat = new THREE.MeshBasicMaterial({
-        color: new THREE.Color(rings.color ?? '#d4c088'),
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: rings.opacity ?? 0.75,
-        depthWrite: false,
-    });
-    if (rings.texturePath) {
-        mat.blending = THREE.AdditiveBlending;
-    }
-    const ring = new THREE.Mesh(geo, mat);
-    ring.userData.baseOpacity = rings.opacity ?? 0.75;
-    // Les anneaux sont dans le plan équatorial de la planète.
-    ring.rotation.x = Math.PI / 2;
-    return ring;
-}
-
-function getCompressedPlanetRadius(planetName, planets) {
-    const fallback = PLANET_DATA.find(p => p.name === planetName)?.r ?? PLANET_ORBIT_MIN;
-    const orbitValues = planets
-        .map(planet => planet.semimajorAxis)
-        .filter(value => Number.isFinite(value) && value > 0);
-
-    const planetData = planets.find(planet => planet.id === planetName);
-    const semimajorAxis = planetData?.semimajorAxis;
-    if (!Number.isFinite(semimajorAxis) || semimajorAxis <= 0 || orbitValues.length < 2) {
-        return fallback;
-    }
-
-    const minOrbit = Math.min(...orbitValues);
-    const maxOrbit = Math.max(...orbitValues);
-    const minLog = Math.log10(minOrbit);
-    const maxLog = Math.log10(maxOrbit);
-    const valueLog = Math.log10(semimajorAxis);
-
-    if (maxLog === minLog) return fallback;
-
-    const normalized = (valueLog - minLog) / (maxLog - minLog);
-    return THREE.MathUtils.lerp(PLANET_ORBIT_MIN, PLANET_ORBIT_MAX, normalized);
-}
-
-function getCompressedPlanetSpeed(planetName, planets) {
-    const fallback = PLANET_DATA.find(p => p.name === planetName)?.speed ?? PLANET_SPEED_MIN;
-    const orbitPeriods = planets
-        .map(planet => planet.sideralOrbit)
-        .filter(value => Number.isFinite(value) && value > 0);
-
-    const planetData = planets.find(planet => planet.id === planetName);
-    const sideralOrbit = planetData?.sideralOrbit;
-    if (!Number.isFinite(sideralOrbit) || sideralOrbit <= 0 || orbitPeriods.length < 2) {
-        return fallback;
-    }
-
-    const minLog = Math.log10(Math.min(...orbitPeriods));
-    const maxLog = Math.log10(Math.max(...orbitPeriods));
-    const valueLog = Math.log10(sideralOrbit);
-    if (maxLog === minLog) return fallback;
-
-    const normalized = (valueLog - minLog) / (maxLog - minLog);
-    return THREE.MathUtils.lerp(PLANET_SPEED_MAX, PLANET_SPEED_MIN, normalized);
-}
-
-function getCompressedMoonRadius(semimajorAxis, minAxis, maxAxis) {
-    if (!Number.isFinite(semimajorAxis) || semimajorAxis <= 0 || !Number.isFinite(minAxis) || !Number.isFinite(maxAxis) || minAxis <= 0 || maxAxis <= 0) {
-        return null;
-    }
-
-    const minLog = Math.log10(minAxis);
-    const maxLog = Math.log10(maxAxis);
-    const valueLog = Math.log10(semimajorAxis);
-    if (maxLog === minLog) return (MOON_ORBIT_MIN + MOON_ORBIT_MAX) / 2;
-
-    const normalized = (valueLog - minLog) / (maxLog - minLog);
-    return THREE.MathUtils.lerp(MOON_ORBIT_MIN, MOON_ORBIT_MAX, normalized);
-}
-
-function getCompressedMoonSpeed(sideralOrbit, minPeriod, maxPeriod) {
-    if (!Number.isFinite(sideralOrbit) || sideralOrbit <= 0 || !Number.isFinite(minPeriod) || !Number.isFinite(maxPeriod) || minPeriod <= 0 || maxPeriod <= 0) {
-        return null;
-    }
-
-    const minLog = Math.log10(minPeriod);
-    const maxLog = Math.log10(maxPeriod);
-    const valueLog = Math.log10(sideralOrbit);
-    if (maxLog === minLog) return (MOON_SPEED_MIN + MOON_SPEED_MAX) / 2;
-
-    const normalized = (valueLog - minLog) / (maxLog - minLog);
-    return THREE.MathUtils.lerp(MOON_SPEED_MAX, MOON_SPEED_MIN, normalized);
-}
-
-function getOrbitalInclination(body, fallback = 0) {
-    const value = body?.inclination;
-    if (!Number.isFinite(value)) return fallback;
-    return THREE.MathUtils.degToRad(value);
-}
-
-function getDistanceForScreenFraction(radius, camera, screenFraction = TARGET_SCREEN_FRACTION) {
-    if (!camera || !Number.isFinite(radius) || radius <= 0) return 0.35;
-
-    const verticalFov = THREE.MathUtils.degToRad(camera.fov);
-    const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * camera.aspect);
-    const limitingFov = Math.min(verticalFov, horizontalFov);
-    const clampedFraction = THREE.MathUtils.clamp(screenFraction, 0.05, 0.95);
-    const distance = radius / (clampedFraction * Math.tan(limitingFov / 2));
-
-    return Math.max(distance, radius * 2);
-}
 
 function followTarget(controls, camera, desiredTarget, smoothing = 1) {
     if (!controls || !camera || !desiredTarget) return;
@@ -1213,8 +90,6 @@ export default function SolarSystemScene({
     focusPlanet,
     focusAsteroid,
     focusMoon,
-    viewMode = 'orbital',
-    catalogSort = 'distance',
     paused = false,
     focusStarNonce = 0,
     showHZ = true,
@@ -1250,8 +125,6 @@ export default function SolarSystemScene({
     const solarHZRingsRef = useRef([]);
     const showHZRef = useRef(showHZ);
     const activeStarSystemRef = useRef(null);
-    const viewModeRef = useRef('orbital');
-    const catalogSortRef = useRef('distance');
     const focusStarSystemRef = useRef(null);
     const selectedExternalGalaxyRef = useRef(null);
     const tooltipTextRef = useRef(null);
@@ -1420,8 +293,6 @@ export default function SolarSystemScene({
         focusStarSystemRef.current = focusStarSystem;
     }, [focusStarSystem]);
 
-    useEffect(() => { viewModeRef.current = viewMode; }, [viewMode]);
-    useEffect(() => { catalogSortRef.current = catalogSort; }, [catalogSort]);
     useEffect(() => { showHZRef.current = showHZ; }, [showHZ]);
 
     const markInteractionHot = useCallback((duration = INTERACTION_BOOST_MS) => {
@@ -1435,14 +306,9 @@ export default function SolarSystemScene({
         if (!camera || !controls) return;
 
         controls.target.set(0, 0, 0);
-        if (!USE_3D_GALAXY) {
-            camera.up.set(0, 0, -1);
-            camera.position.set(0, 220, 0);
-            controls.enabled = false; // géré manuellement (zoom + drag-to-spin)
-        } else {
-            camera.position.set(-24, 38, 88);
-            controls.enabled = true;
-        }
+        camera.up.set(0, 0, -1);
+        camera.position.set(0, 220, 0);
+        controls.enabled = false; // géré manuellement (zoom + drag-to-spin)
         camera.lookAt(0, 0, 0);
         minCamDistRef.current = 12;
         targetCamDistRef.current = camera.position.distanceTo(controls.target);
@@ -1472,19 +338,6 @@ export default function SolarSystemScene({
         setOverlayOpacity(0);
         controls.update();
     }, [focusStarNonce, setOverlayOpacity]);
-
-    useEffect(() => {
-        if (viewMode !== 'catalog') return;
-        const camera = cameraRef.current;
-        const controls = ctrlRef.current;
-        if (!camera || !controls) return;
-        controls.target.set(0, 0, 0);
-        camera.position.set(0, 10, 70);
-        camera.lookAt(0, 0, 0);
-        minCamDistRef.current = 15;
-        targetCamDistRef.current = 70;
-        controls.update();
-    }, [viewMode]);
 
     const hideSunTooltip = useCallback(() => {
         if (sunTooltipRef.current) sunTooltipRef.current.style.opacity = '0';
@@ -1825,12 +678,8 @@ export default function SolarSystemScene({
         const transitionPhase = galaxyTransitionRef.current.phase;
         const camera = new THREE.PerspectiveCamera(50, el.clientWidth / el.clientHeight, 0.005, 2000);
         if (isMilkyWayModeRef.current) {
-            if (!USE_3D_GALAXY) {
-                camera.up.set(0, 0, -1);
-                camera.position.set(0, 220, 0);
-            } else {
-                camera.position.set(-24, 38, 88);
-            }
+            camera.up.set(0, 0, -1);
+            camera.position.set(0, 220, 0);
         } else if (transitionPhase === 'await-solar-system' || transitionPhase === 'solar-arrival') {
             camera.position.set(
                 SOLAR_SYSTEM_INTRO_POSITION.x,
@@ -1860,7 +709,7 @@ export default function SolarSystemScene({
         controls.dampingFactor = 0.05;
         controls.rotateSpeed = 0.65;
         // En mode galaxie image, on gère tout manuellement
-        if (isMilkyWayModeRef.current && !USE_3D_GALAXY) {
+        if (isMilkyWayModeRef.current) {
             controls.enabled = false;
         }
         if (!isMilkyWayModeRef.current && (transitionPhase === 'await-solar-system' || transitionPhase === 'solar-arrival')) {
@@ -1921,50 +770,12 @@ export default function SolarSystemScene({
         const galaxyDisk = new THREE.Group();
         galaxyRoot.add(galaxyDisk);
 
-        let coreGlowTexture, armRibbonTexture, armRibbonCoreTexture, hiiTexture, dustTexture;
-        if (USE_3D_GALAXY) {
-            coreGlowTexture = makeSoftDiscTexture({
-                innerColor: 'rgba(255,244,224,0.98)',
-                midColor: 'rgba(255,215,166,0.38)',
-                outerColor: 'rgba(255,255,255,0)',
-                size: 256,
-            });
-            armRibbonTexture = makeGlowBandTexture({
-                centerColor: 'rgba(223,236,255,0.96)',
-                edgeColor: 'rgba(255,255,255,0)',
-            });
-            armRibbonCoreTexture = makeGlowBandTexture({
-                centerColor: 'rgba(245,248,255,0.98)',
-                edgeColor: 'rgba(255,255,255,0)',
-            });
-            hiiTexture = makeSoftDiscTexture({
-                innerColor: 'rgba(255,194,206,0.92)',
-                midColor: 'rgba(255,108,138,0.26)',
-                outerColor: 'rgba(0,0,0,0)',
-                size: 256,
-            });
-            dustTexture = makeSoftDiscTexture({
-                innerColor: 'rgba(18,14,12,0.9)',
-                midColor: 'rgba(6,5,5,0.34)',
-                outerColor: 'rgba(0,0,0,0)',
-                size: 256,
-            });
-        }
         const armDefinitions = [
             { phase: 0.28, twist: 0.168, width: 0.125, start: 5, end: 92, weight: 1.3, primary: true, sway: 0.045 },
             { phase: Math.PI + 0.28, twist: 0.168, width: 0.125, start: 5, end: 92, weight: 1.3, primary: true, sway: 0.045 },
             { phase: Math.PI / 2 + 0.72, twist: 0.154, width: 0.17, start: 8, end: 84, weight: 0.72, primary: false, sway: 0.038 },
             { phase: (Math.PI * 3) / 2 + 0.72, twist: 0.154, width: 0.17, start: 8, end: 84, weight: 0.72, primary: false, sway: 0.038 },
         ];
-        const armWeightSum = armDefinitions.reduce((sum, arm) => sum + arm.weight, 0);
-        const pickArm = () => {
-            let value = random() * armWeightSum;
-            for (const arm of armDefinitions) {
-                value -= arm.weight;
-                if (value <= 0) return arm;
-            }
-            return armDefinitions[0];
-        };
         const getArmCenterPoint = (arm, radius) => {
             const localRadius = Math.max(radius - arm.start, 0);
             const wave = Math.sin(localRadius * 0.085 + arm.phase * 1.3) * arm.sway;
@@ -1975,751 +786,257 @@ export default function SolarSystemScene({
                 z: Math.sin(angle) * radius,
             };
         };
-        const sampleArmPoint = (arm, radius, scatterScale = 1) => {
-            const centerPoint = getArmCenterPoint(arm, radius);
-            const radiusBlend = THREE.MathUtils.smoothstep(radius, arm.start, arm.end);
-            const widthScale = THREE.MathUtils.lerp(1.85, 1.0, Math.pow(radiusBlend, 0.78));
-            const angleNoise = (random() - 0.5) * (arm.width + radius * 0.0018) * 6 * scatterScale * widthScale;
-            const radialNoise = (random() - 0.5) * THREE.MathUtils.lerp(2.8, 1.2, radiusBlend);
-            const angle = centerPoint.angle + angleNoise;
-            return {
-                angle,
-                x: Math.cos(angle) * (radius + radialNoise),
-                z: Math.sin(angle) * (radius + radialNoise),
-            };
-        };
         // Variables accessibles dans la boucle d'animation quelle que soit la branche
-        let armGlowRibbons = [], coreGlowSpecs = [], coreGlows = [], halo = null, gasClouds = [];
+        let halo = null;
         let escStars = null, escPos = null, escVel = null, ESC_COUNT = 0;
         let labelsContainer = null; // div container pour les étiquettes de bras (image mode)
 
-        // ── Fonctions et données uniquement utilisées en mode 3D ─────────────────
-        if (USE_3D_GALAXY) { // eslint-disable-line no-constant-condition
-        const buildArmRibbon = (arm, {
-            texture,
-            widthStart,
-            widthEnd,
-            opacity,
-            color,
-            innerRadius = arm.start,
-            outerRadius = arm.end,
-            steps = 180,
-            thicknessLift = 0,
-        }) => {
-            const positions = [];
-            const uvs = [];
-            const indices = [];
-            const colors = [];
+        // ── Galaxie image (milkyway_background.jpg + annotation) ─────────
 
-            for (let i = 0; i <= steps; i++) {
-                const t = i / steps;
-                const radius = THREE.MathUtils.lerp(innerRadius, outerRadius, t);
-                const center = getArmCenterPoint(arm, radius);
-                const prev = getArmCenterPoint(arm, Math.max(innerRadius, radius - 0.4));
-                const next = getArmCenterPoint(arm, Math.min(outerRadius, radius + 0.4));
-                const tangent = new THREE.Vector2(next.x - prev.x, next.z - prev.z).normalize();
-                const normal = new THREE.Vector2(-tangent.y, tangent.x);
-                const width = THREE.MathUtils.lerp(widthStart, widthEnd, Math.pow(t, 0.72));
-                const halfWidth = width * 0.5;
-                const centerY = Math.sin(t * Math.PI * 2.2 + arm.phase * 1.4) * THREE.MathUtils.lerp(thicknessLift, thicknessLift * 0.22, t);
+        // Masque circulaire pour fondre les bords
+        const maskCanvas = document.createElement('canvas');
+        maskCanvas.width = 512; maskCanvas.height = 512;
+        const maskCtx = maskCanvas.getContext('2d');
+        const radialGrad = maskCtx.createRadialGradient(256, 256, 155, 256, 256, 256);
+        radialGrad.addColorStop(0,    'rgba(255,255,255,1)');
+        radialGrad.addColorStop(0.90, 'rgba(255,255,255,1)');
+        radialGrad.addColorStop(1,    'rgba(255,255,255,0)');
+        maskCtx.fillStyle = radialGrad;
+        maskCtx.fillRect(0, 0, 512, 512);
+        const maskTex = new THREE.CanvasTexture(maskCanvas);
 
-                positions.push(
-                    center.x - normal.x * halfWidth, centerY, center.z - normal.y * halfWidth,
-                    center.x + normal.x * halfWidth, centerY, center.z + normal.y * halfWidth
-                );
-                uvs.push(t, 0, t, 1);
-                colors.push(color.r, color.g, color.b, color.r, color.g, color.b);
-
-                if (i < steps) {
-                    const base = i * 2;
-                    indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
-                }
-            }
-
-            const geometry = new THREE.BufferGeometry();
-            geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-            geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-            geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-            geometry.setIndex(indices);
-
-            return new THREE.Mesh(
-                geometry,
-                new THREE.MeshBasicMaterial({
-                    map: texture,
-                    transparent: true,
-                    opacity,
-                    color: 0xffffff,
-                    vertexColors: true,
-                    depthWrite: false,
-                    side: THREE.DoubleSide,
-                    blending: THREE.AdditiveBlending,
-                })
-            );
-        };
-
-        const buildGalaxyPopulation = (count, size, opacity, palette, thicknessScale = 1) => {
-            const positions = [];
-            const colors = [];
-
-            for (let i = 0; i < count; i++) {
-                const selector = random();
-                let x = 0;
-                let y = 0;
-                let z = 0;
-                let color;
-
-                if (selector < 0.11) {
-                    const r = Math.pow(random(), 1.6) * 22;
-                    const theta = random() * Math.PI * 2;
-                    x = Math.cos(theta) * r;
-                    z = Math.sin(theta) * r;
-                    y = (random() - 0.5) * (2.8 - r * 0.06) * thicknessScale;
-                    color = palette.core.clone().lerp(palette.disk, Math.min(r / 22, 1));
-                } else {
-                    const arm = pickArm();
-                    const radius = arm.start + Math.pow(random(), arm.primary ? 2.05 : 1.72) * (arm.end - arm.start);
-                    const point = sampleArmPoint(arm, radius, arm.primary ? 0.92 : 1.08);
-                    x = point.x;
-                    z = point.z;
-                    y = (random() - 0.5) * Math.max(0.12, 1.55 - radius * 0.012) * thicknessScale;
-
-                    const edgeBlend = THREE.MathUtils.smoothstep(radius, 16, arm.end);
-                    const armColor = arm.primary ? palette.armPrimary : palette.armSecondary;
-                    color = palette.disk.clone().lerp(armColor, 0.45 + edgeBlend * 0.5);
-                    if (radius < 30) {
-                        color.lerp(palette.core, 0.25);
-                    }
-                }
-
-                positions.push(x, y, z);
-                colors.push(color.r, color.g, color.b);
-            }
-
-            const geo = new THREE.BufferGeometry();
-            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-            geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-
-            return new THREE.Points(geo, new THREE.PointsMaterial({
-                map: starSpriteTexture,
-                size,
-                vertexColors: true,
+        // Plan de fond
+        const galaxyImageTex = new THREE.TextureLoader().load('/milkyway_background.jpg');
+        const galaxyPlane = new THREE.Mesh(
+            new THREE.CircleGeometry(170, 128),
+            new THREE.MeshBasicMaterial({
+                map: galaxyImageTex,
+                alphaMap: maskTex,
                 transparent: true,
-                opacity,
-                sizeAttenuation: true,
                 depthWrite: false,
-                alphaTest: 0.02,
-                blending: THREE.AdditiveBlending,
-            }));
-        };
+                side: THREE.DoubleSide,
+            })
+        );
+        galaxyPlane.rotation.x = -Math.PI / 2;
+        galaxyDisk.add(galaxyPlane);
+        galaxyPlaneRef.current = galaxyPlane;
 
-        const buildBulgePopulation = (count, size, opacity, colorA, colorB, options = {}) => {
-            const {
-                radiusMax = 30,
-                concentration = 1.52,
-                verticalScale = 0.58,
-                radialJitter = 0.12,
-                depthJitter = 0.1,
-                centerDepthSpread = 0,
-                edgeDepthSpread = 0,
-                colorFalloff = 24,
-            } = options;
-            const positions = [];
-            const colors = [];
-
-            for (let i = 0; i < count; i++) {
-                const r = Math.pow(random(), concentration) * radiusMax;
-                const theta = random() * Math.PI * 2;
-                const phi = Math.acos(THREE.MathUtils.randFloatSpread(2));
-                const sinPhi = Math.sin(phi);
-                const radialScale = 0.94 + random() * radialJitter;
-                const x = Math.cos(theta) * sinPhi * r * radialScale;
-                const depthSpread = THREE.MathUtils.lerp(
-                    centerDepthSpread,
-                    edgeDepthSpread,
-                    Math.pow(Math.min(r / Math.max(radiusMax, 1), 1), 0.78)
-                );
-                const z = Math.sin(theta) * sinPhi * r * (0.96 + random() * depthJitter)
-                    + (random() - 0.5) * depthSpread;
-                const y = Math.cos(phi) * r * verticalScale;
-                const t = Math.min(r / colorFalloff, 1);
-                const color = colorA.clone().lerp(colorB, t);
-
-                positions.push(x, y, z);
-                colors.push(color.r, color.g, color.b);
-            }
-
-            const geo = new THREE.BufferGeometry();
-            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-            geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-
-            return new THREE.Points(geo, new THREE.PointsMaterial({
-                map: starSpriteTexture,
-                size,
-                vertexColors: true,
+        const externalGalaxyVignette = makeExternalGalaxyVignette();
+        const externalGalaxyPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(1, 1),
+            new THREE.MeshBasicMaterial({
                 transparent: true,
-                opacity,
-                sizeAttenuation: true,
                 depthWrite: false,
-                alphaTest: 0.02,
-                blending: THREE.AdditiveBlending,
-            }));
-        };
-
-        const buildBulgeHaloPopulation = (count, size, opacity, colorA, colorB, options = {}) => {
-            const {
-                radiusMax = 23,
-                concentration = 1.75,
-                verticalScale = 0.82,
-                radialJitter = 0.16,
-                centerDepthSpread = 0,
-                edgeDepthSpread = 0,
-                colorFalloff = 18,
-            } = options;
-            const positions = [];
-            const colors = [];
-
-            for (let i = 0; i < count; i++) {
-                const r = Math.pow(random(), concentration) * radiusMax;
-                const theta = random() * Math.PI * 2;
-                const phi = Math.acos(THREE.MathUtils.randFloatSpread(2));
-                const sinPhi = Math.sin(phi);
-                const x = Math.cos(theta) * sinPhi * r * (0.94 + random() * radialJitter);
-                const depthSpread = THREE.MathUtils.lerp(
-                    centerDepthSpread,
-                    edgeDepthSpread,
-                    Math.pow(Math.min(r / Math.max(radiusMax, 1), 1), 0.78)
-                );
-                const z = Math.sin(theta) * sinPhi * r * (0.94 + random() * radialJitter)
-                    + (random() - 0.5) * depthSpread;
-                const y = Math.cos(phi) * r * verticalScale;
-                const t = Math.min(r / colorFalloff, 1);
-                const color = colorA.clone().lerp(colorB, t);
-
-                positions.push(x, y, z);
-                colors.push(color.r, color.g, color.b);
-            }
-
-            const geo = new THREE.BufferGeometry();
-            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-            geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-
-            return new THREE.Points(geo, new THREE.PointsMaterial({
-                map: starSpriteTexture,
-                size,
-                vertexColors: true,
-                transparent: true,
-                opacity,
-                sizeAttenuation: true,
-                depthWrite: false,
-                alphaTest: 0.02,
-                blending: THREE.AdditiveBlending,
-            }));
-        };
-
-        const galaxySmallStars = buildGalaxyPopulation(43000, 0.32, 0.68, {
-            core: new THREE.Color('#fbe9cd'),
-            disk: new THREE.Color('#d7d4cb'),
-            armPrimary: new THREE.Color('#bfd6f5'),
-            armSecondary: new THREE.Color('#aebfd8'),
-        }, 1.45);
-        const galaxyMidStars = buildGalaxyPopulation(20500, 0.58, 0.84, {
-            core: new THREE.Color('#fff3df'),
-            disk: new THREE.Color('#ece1cd'),
-            armPrimary: new THREE.Color('#d5e4ff'),
-            armSecondary: new THREE.Color('#bccde9'),
-        }, 1.32);
-        const galaxyGiantStars = buildGalaxyPopulation(3400, 1.08, 0.9, {
-            core: new THREE.Color('#ffd49e'),
-            disk: new THREE.Color('#fff1dc'),
-            armPrimary: new THREE.Color('#e2ebff'),
-            armSecondary: new THREE.Color('#cad8ef'),
-        }, 1.24);
-        const galaxyBulge = buildBulgePopulation(
-            15500,
-            0.48,
-            0.77,
-            new THREE.Color('#fff7ea'),
-            new THREE.Color('#ffd69a'),
-            {
-                radiusMax: 52,
-                concentration: 1.32,
-                verticalScale: 0.34,
-                radialJitter: 0.24,
-                depthJitter: 0.2,
-                centerDepthSpread: 32,
-                edgeDepthSpread: 0.35,
-                colorFalloff: 40,
-            }
+                side: THREE.DoubleSide,
+                alphaMap: externalGalaxyVignette,
+            })
         );
-        const galaxyBulgeCore = buildBulgePopulation(
-            9800,
-            0.68,
-            0.84,
-            new THREE.Color('#fffef8'),
-            new THREE.Color('#ffe3b8'),
-            {
-                radiusMax: 38,
-                concentration: 1.72,
-                verticalScale: 0.36,
-                radialJitter: 0.2,
-                depthJitter: 0.16,
-                centerDepthSpread: 25,
-                edgeDepthSpread: 0.3,
-                colorFalloff: 28,
-            }
-        );
-        const galaxyBulgeHalo = buildBulgeHaloPopulation(
-            9200,
-            0.56,
-            0.72,
-            new THREE.Color('#fff8ec'),
-            new THREE.Color('#ffdcb1'),
-            {
-                radiusMax: 50,
-                concentration: 1.28,
-                verticalScale: 0.52,
-                radialJitter: 0.28,
-                centerDepthSpread: 19,
-                edgeDepthSpread: 0.28,
-                colorFalloff: 36,
-            }
-        );
+        externalGalaxyPlane.rotation.x = -Math.PI / 2;
+        externalGalaxyPlane.position.y = 0.02;
+        externalGalaxyPlane.visible = false;
+        galaxyDisk.add(externalGalaxyPlane);
+        galaxyExternalPlaneRef.current = externalGalaxyPlane;
 
-        galaxyDisk.add(galaxySmallStars);
-        galaxyDisk.add(galaxyMidStars);
-        galaxyDisk.add(galaxyGiantStars);
-        galaxyDisk.add(galaxyBulge);
-        galaxyDisk.add(galaxyBulgeCore);
-        galaxyDisk.add(galaxyBulgeHalo);
-        armGlowRibbons = armDefinitions.map((arm) => {
-            const broadRibbon = buildArmRibbon(arm, {
-                texture: armRibbonTexture,
-                widthStart: arm.primary ? 27 : 20,
-                widthEnd: arm.primary ? 12.5 : 9.4,
-                opacity: arm.primary ? 0.37 : 0.27,
-                color: arm.primary ? new THREE.Color('#bfd3f3') : new THREE.Color('#aebfd8'),
-                innerRadius: arm.start,
-                outerRadius: arm.end,
-                steps: arm.primary ? 220 : 190,
-                thicknessLift: arm.primary ? 0.85 : 0.58,
-            });
-            const coreRibbon = buildArmRibbon(arm, {
-                texture: armRibbonCoreTexture,
-                widthStart: arm.primary ? 15.5 : 11.6,
-                widthEnd: arm.primary ? 7 : 5.1,
-                opacity: arm.primary ? 0.3 : 0.22,
-                color: arm.primary ? new THREE.Color('#e4ecff') : new THREE.Color('#d0daf0'),
-                innerRadius: arm.start,
-                outerRadius: arm.end,
-                steps: arm.primary ? 220 : 190,
-                thicknessLift: arm.primary ? 0.46 : 0.3,
-            });
-            galaxyDisk.add(broadRibbon);
-            galaxyDisk.add(coreRibbon);
-            return { broadRibbon, coreRibbon };
+        // ── Canvas d'annotation ───────────────────────────────────────────
+        const ANN = 2048;
+        const PLANE_R = 170;
+        const SCALE = ANN / (PLANE_R * 2);   // pixels par unité Three.js
+        const CX = ANN / 2, CY = ANN / 2;
+        const lyToU = (ly) => ly * PLANE_R / 75000;
+        const fontBase = 'system-ui, sans-serif';
+
+        const annCanvas = document.createElement('canvas');
+        annCanvas.width = ANN; annCanvas.height = ANN;
+        const annCtx = annCanvas.getContext('2d');
+
+        // Texte courbe le long d'un bras spiral
+        // reversed=true : parcourt de rEnd→rStart pour que le texte soit lisible
+
+        // Cercles concentriques (distances)
+        const lyRings = [15000, 30000, 45000, 60000, 75000];
+        annCtx.setLineDash([5, 12]);
+        lyRings.forEach((ly, i) => {
+            const r = lyToU(ly) * SCALE;
+            annCtx.strokeStyle = `rgba(140, 190, 255, ${i < 4 ? 0.20 : 0.12})`;
+            annCtx.lineWidth = 1.2;
+            annCtx.beginPath();
+            annCtx.arc(CX, CY, r, 0, Math.PI * 2);
+            annCtx.stroke();
         });
 
-        coreGlowSpecs = [
-            { size: 24, opacity: 0.96, x: 0, z: 0, y: 0.03 },
-            { size: 42, opacity: 0.34, x: 0.6, z: -0.3, y: 0.02 },
-            { size: 70, opacity: 0.12, x: -0.4, z: 0.5, y: 0.0 },
-        ];
-        coreGlows = coreGlowSpecs.map((spec) => {
-            const glow = new THREE.Mesh(
-                new THREE.PlaneGeometry(spec.size, spec.size),
-                new THREE.MeshBasicMaterial({
-                    map: coreGlowTexture,
-                    transparent: true,
-                    opacity: spec.opacity,
-                    depthWrite: false,
-                    blending: THREE.AdditiveBlending,
-                })
-            );
-            glow.position.set(spec.x, spec.y, spec.z);
-            glow.rotation.x = -Math.PI / 2;
-            galaxyDisk.add(glow);
-            return glow;
-        });
-
-        const haloGeo = new THREE.BufferGeometry();
-        const haloPoints = [];
-        const haloColors = [];
-        for (let i = 0; i < 3200; i++) {
-            const radius = 18 + Math.pow(random(), 0.58) * 98;
-            const angle = random() * Math.PI * 2;
-            const x = Math.cos(angle) * radius;
-            const z = Math.sin(angle) * radius;
-            const y = (random() - 0.5) * (10 + radius * 0.04);
-            const haloColor = new THREE.Color('#b8cae7').lerp(new THREE.Color('#fff2d2'), random() * 0.3);
-            haloPoints.push(x, y, z);
-            haloColors.push(haloColor.r, haloColor.g, haloColor.b);
+        // Lignes radiales tous les 30°
+        annCtx.lineWidth = 0.8;
+        annCtx.strokeStyle = 'rgba(140, 190, 255, 0.09)';
+        for (let L = 0; L < 360; L += 30) {
+            const Lr = L * Math.PI / 180;
+            const r1 = lyToU(8000) * SCALE, r2 = lyToU(72000) * SCALE;
+            annCtx.beginPath();
+            annCtx.moveTo(CX - r1 * Math.sin(Lr), CY - r1 * Math.cos(Lr));
+            annCtx.lineTo(CX - r2 * Math.sin(Lr), CY - r2 * Math.cos(Lr));
+            annCtx.stroke();
         }
-        haloGeo.setAttribute('position', new THREE.Float32BufferAttribute(haloPoints, 3));
-        haloGeo.setAttribute('color', new THREE.Float32BufferAttribute(haloColors, 3));
-        halo = new THREE.Points(haloGeo, new THREE.PointsMaterial({
-            map: starSpriteTexture,
-            size: 0.36,
-            vertexColors: true,
-            transparent: true,
-            opacity: 0.18,
-            sizeAttenuation: true,
-            depthWrite: false,
-            alphaTest: 0.02,
-        }));
+        annCtx.setLineDash([]);
+
+        // Labels de degrés
+        annCtx.textAlign = 'center';
+        annCtx.textBaseline = 'middle';
+        for (let L = 0; L < 360; L += 30) {
+            const Lr = L * Math.PI / 180;
+            const rd = lyToU(79000) * SCALE;
+            annCtx.font = `bold 30px ${fontBase}`;
+            annCtx.fillStyle = 'rgba(180, 215, 255, 0.72)';
+            annCtx.fillText(`${L}°`, CX - rd * Math.sin(Lr), CY - rd * Math.cos(Lr));
+        }
+
+        // "Galactic Longitude" au 0°
+        annCtx.font = `22px ${fontBase}`;
+        annCtx.fillStyle = 'rgba(180, 215, 255, 0.50)';
+        const rTop = lyToU(84000) * SCALE;
+        annCtx.fillText('Galactic Longitude', CX, CY - rTop);
+
+        // Labels de distance (axe légèrement décalé du 0°)
+        annCtx.textAlign = 'left';
+        annCtx.font = `20px ${fontBase}`;
+        annCtx.fillStyle = 'rgba(140, 190, 255, 0.45)';
+        lyRings.forEach(ly => {
+            const Lr2 = 3 * Math.PI / 180;
+            const r2 = lyToU(ly) * SCALE;
+            annCtx.fillText(`${ly / 1000}k ly`, CX - r2 * Math.sin(Lr2) + 6, CY - r2 * Math.cos(Lr2));
+        });
+
+        if (!selectedExternalGalaxy) {
+            // Marqueur du Soleil
+            const sunPt3d = getArmCenterPoint(armDefinitions[0], GALAXY_SUN_ORBIT_RADIUS);
+            const sCx = CX + sunPt3d.x * SCALE;
+            const sCy = CY + sunPt3d.z * SCALE;
+            annCtx.beginPath();
+            annCtx.arc(sCx, sCy, 7, 0, Math.PI * 2);
+            annCtx.fillStyle = 'rgba(255,245,160,0.92)';
+            annCtx.fill();
+            annCtx.strokeStyle = 'rgba(255,245,160,0.45)';
+            annCtx.lineWidth = 1.5;
+            annCtx.stroke();
+            annCtx.font = `bold 22px ${fontBase}`;
+            annCtx.fillStyle = 'rgba(255,250,190,0.88)';
+            annCtx.textAlign = 'center';
+            annCtx.textBaseline = 'top';
+            annCtx.fillText('Sun', sCx, sCy + 13);
+        }
+
+        const annTex = new THREE.CanvasTexture(annCanvas);
+        const annPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(PLANE_R * 2, PLANE_R * 2),
+            new THREE.MeshBasicMaterial({
+                map: annTex, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+            })
+        );
+        annPlane.rotation.x = -Math.PI / 2;
+        annPlane.position.y = 0.05;
+        if (selectedExternalGalaxyRef.current) annPlane.visible = false;
+        galaxyDisk.add(annPlane);
+        galaxyAnnotationPlaneRef.current = annPlane;
+
+        // ── Vignette : fondu radial noir sur les bords de la galaxie ─────────
+        const vigSize = 1024;
+        const vigCanvas = document.createElement('canvas');
+        vigCanvas.width = vigSize; vigCanvas.height = vigSize;
+        const vigCtx = vigCanvas.getContext('2d');
+        const vigGrad = vigCtx.createRadialGradient(
+            vigSize / 2, vigSize / 2, vigSize * 0.34,
+            vigSize / 2, vigSize / 2, vigSize * 0.5
+        );
+        vigGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        vigGrad.addColorStop(0.6, 'rgba(0,0,0,0.55)');
+        vigGrad.addColorStop(1.0, 'rgba(0,0,0,1)');
+        vigCtx.fillStyle = vigGrad;
+        vigCtx.fillRect(0, 0, vigSize, vigSize);
+        const vigTex = new THREE.CanvasTexture(vigCanvas);
+        const vigPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(PLANE_R * 2.6, PLANE_R * 2.6),
+            new THREE.MeshBasicMaterial({
+                map: vigTex, transparent: true, depthWrite: false,
+                side: THREE.DoubleSide, blending: THREE.NormalBlending,
+            })
+        );
+        vigPlane.rotation.x = -Math.PI / 2;
+        vigPlane.position.y = 0.06;
+        if (selectedExternalGalaxyRef.current) vigPlane.visible = false;
+        galaxyDisk.add(vigPlane);
+        galaxyVignettePlaneRef.current = vigPlane;
+
+        // Halo dummy
+        halo = new THREE.Group();
         galaxyRoot.add(halo);
 
-        const dustBands = [];
-        for (let i = 0; i < 120; i++) {
-            const arm = pickArm();
-            const radius = Math.max(12, arm.start - 2 + Math.pow(random(), 0.78) * (arm.end - arm.start - 4));
-            const point = sampleArmPoint(arm, radius, 0.44);
-            const laneRadius = radius - (arm.primary ? 1.4 : 0.8);
-            const laneAngle = point.angle - (arm.primary ? 0.055 : 0.035);
-            const lane = new THREE.Mesh(
-                new THREE.PlaneGeometry(4 + random() * 11, 1.8 + random() * 4.6),
-                new THREE.MeshBasicMaterial({
-                    map: dustTexture,
-                    transparent: true,
-                    opacity: 0.18 + random() * 0.16,
-                    depthWrite: false,
-                    alphaTest: 0.004,
-                    blending: THREE.NormalBlending,
-                })
-            );
-            lane.position.set(
-                Math.cos(laneAngle) * laneRadius,
-                (random() - 0.5) * 0.22,
-                Math.sin(laneAngle) * laneRadius
-            );
-            lane.rotation.x = -Math.PI / 2;
-            lane.rotation.z = laneAngle + Math.PI / 2 + (random() - 0.5) * 0.18;
-            dustBands.push(lane);
-            galaxyDisk.add(lane);
+        // ── Étoiles jaillissant du centre vers la caméra (effet de profondeur) ──
+        ESC_COUNT = 500;
+        escPos = new Float32Array(ESC_COUNT * 3);
+        escVel = new Float32Array(ESC_COUNT * 3);
+        const escCol = new Float32Array(ESC_COUNT * 3);
+        for (let i = 0; i < ESC_COUNT; i++) {
+            // Position initiale aléatoire entre Y=0 et Y=200 pour une répartition fluide
+            const r0    = random() * 18;
+            const angle = random() * Math.PI * 2;
+            const yInit = random() * 200;
+            escPos[i*3]   = Math.cos(angle) * r0;
+            escPos[i*3+1] = yInit;
+            escPos[i*3+2] = Math.sin(angle) * r0;
+            // Vitesse : majoritairement vers le haut (vers la caméra à Y=220)
+            const spd = 0.06 + Math.pow(random(), 1.5) * 0.14;
+            escVel[i*3]   = (random() - 0.5) * 0.008;
+            escVel[i*3+1] = spd;
+            escVel[i*3+2] = (random() - 0.5) * 0.008;
+            const t = random();
+            if (t < 0.5)       { escCol[i*3]=1;    escCol[i*3+1]=1;    escCol[i*3+2]=1; }
+            else if (t < 0.75) { escCol[i*3]=0.72; escCol[i*3+1]=0.86; escCol[i*3+2]=1; }
+            else               { escCol[i*3]=1;    escCol[i*3+1]=0.94; escCol[i*3+2]=0.70; }
         }
+        const escGeo = new THREE.BufferGeometry();
+        escGeo.setAttribute('position', new THREE.BufferAttribute(escPos, 3));
+        escGeo.setAttribute('color',    new THREE.BufferAttribute(escCol, 3));
+        escStars = new THREE.Points(escGeo, new THREE.PointsMaterial({
+            map: starSpriteTexture, vertexColors: true, size: 0.55,
+            sizeAttenuation: true, transparent: true, opacity: 0.90,
+            depthWrite: false, alphaTest: 0.02,
+        }));
+        galaxyRoot.add(escStars);
+        galaxyRootRef.current._escStars = escStars;
 
-        gasClouds = [];
-        for (let i = 0; i < 54; i++) {
-            const arm = pickArm();
-            const radius = Math.max(22, arm.start + Math.pow(random(), 0.75) * (arm.end - arm.start));
-            const point = sampleArmPoint(arm, radius, 0.3);
-            const cloud = new THREE.Mesh(
-                new THREE.PlaneGeometry(1.2 + random() * 3.8, 1.2 + random() * 3.8),
-                new THREE.MeshBasicMaterial({
-                    map: hiiTexture,
-                    transparent: true,
-                    opacity: 0.22 + random() * 0.22,
-                    depthWrite: false,
-                    alphaTest: 0.004,
-                    blending: THREE.AdditiveBlending,
-                })
-            );
-            cloud.position.set(point.x, (random() - 0.5) * 0.16, point.z);
-            cloud.rotation.x = -Math.PI / 2;
-            cloud.rotation.z = random() * Math.PI;
-            gasClouds.push(cloud);
-            galaxyDisk.add(cloud);
+        // ── Étoiles flottantes (effet de profondeur / parallaxe) ─────────
+        const FLOAT_COUNT = 160;
+        const floatPos   = new Float32Array(FLOAT_COUNT * 3);
+        const floatPhase = new Float32Array(FLOAT_COUNT); // phase sinusoïdale individuelle
+        const floatAmp   = new Float32Array(FLOAT_COUNT); // amplitude verticale
+        const floatCol   = new Float32Array(FLOAT_COUNT * 3);
+        for (let i = 0; i < FLOAT_COUNT; i++) {
+            const r = 15 + random() * 170;
+            const a = random() * Math.PI * 2;
+            floatPos[i*3]   = Math.cos(a) * r;
+            floatPos[i*3+1] = (random() - 0.5) * 55; // répartis en hauteur
+            floatPos[i*3+2] = Math.sin(a) * r;
+            floatPhase[i] = random() * Math.PI * 2;
+            floatAmp[i]   = 3 + random() * 12;
+            const t2 = random();
+            if (t2 < 0.5)       { floatCol[i*3]=1;    floatCol[i*3+1]=1;    floatCol[i*3+2]=1; }
+            else if (t2 < 0.75) { floatCol[i*3]=0.75; floatCol[i*3+1]=0.88; floatCol[i*3+2]=1; }
+            else               { floatCol[i*3]=1;    floatCol[i*3+1]=0.92; floatCol[i*3+2]=0.65; }
         }
-        } else {
-            // ── Galaxie image (milkyway_background.jpg + annotation) ─────────
+        const floatGeo = new THREE.BufferGeometry();
+        floatGeo.setAttribute('position', new THREE.BufferAttribute(floatPos, 3));
+        floatGeo.setAttribute('color',    new THREE.BufferAttribute(floatCol, 3));
+        const floatStars = new THREE.Points(floatGeo, new THREE.PointsMaterial({
+            map: starSpriteTexture, vertexColors: true, size: 0.38,
+            sizeAttenuation: true, transparent: true, opacity: 0.70,
+            depthWrite: false, alphaTest: 0.02,
+        }));
+        galaxyRoot.add(floatStars);
 
-            // Masque circulaire pour fondre les bords
-            const maskCanvas = document.createElement('canvas');
-            maskCanvas.width = 512; maskCanvas.height = 512;
-            const maskCtx = maskCanvas.getContext('2d');
-            const radialGrad = maskCtx.createRadialGradient(256, 256, 155, 256, 256, 256);
-            radialGrad.addColorStop(0,    'rgba(255,255,255,1)');
-            radialGrad.addColorStop(0.90, 'rgba(255,255,255,1)');
-            radialGrad.addColorStop(1,    'rgba(255,255,255,0)');
-            maskCtx.fillStyle = radialGrad;
-            maskCtx.fillRect(0, 0, 512, 512);
-            const maskTex = new THREE.CanvasTexture(maskCanvas);
-
-            // Plan de fond
-            const galaxyImageTex = new THREE.TextureLoader().load('/milkyway_background.jpg');
-            const galaxyPlane = new THREE.Mesh(
-                new THREE.CircleGeometry(170, 128),
-                new THREE.MeshBasicMaterial({
-                    map: galaxyImageTex,
-                    alphaMap: maskTex,
-                    transparent: true,
-                    depthWrite: false,
-                    side: THREE.DoubleSide,
-                })
-            );
-            galaxyPlane.rotation.x = -Math.PI / 2;
-            galaxyDisk.add(galaxyPlane);
-            galaxyPlaneRef.current = galaxyPlane;
-
-            const externalGalaxyVignette = makeExternalGalaxyVignette();
-            const externalGalaxyPlane = new THREE.Mesh(
-                new THREE.PlaneGeometry(1, 1),
-                new THREE.MeshBasicMaterial({
-                    transparent: true,
-                    depthWrite: false,
-                    side: THREE.DoubleSide,
-                    alphaMap: externalGalaxyVignette,
-                })
-            );
-            externalGalaxyPlane.rotation.x = -Math.PI / 2;
-            externalGalaxyPlane.position.y = 0.02;
-            externalGalaxyPlane.visible = false;
-            galaxyDisk.add(externalGalaxyPlane);
-            galaxyExternalPlaneRef.current = externalGalaxyPlane;
-
-            // ── Canvas d'annotation ───────────────────────────────────────────
-            const ANN = 2048;
-            const PLANE_R = 170;
-            const SCALE = ANN / (PLANE_R * 2);   // pixels par unité Three.js
-            const CX = ANN / 2, CY = ANN / 2;
-            const lyToU = (ly) => ly * PLANE_R / 75000;
-            const fontBase = 'system-ui, sans-serif';
-
-            const annCanvas = document.createElement('canvas');
-            annCanvas.width = ANN; annCanvas.height = ANN;
-            const annCtx = annCanvas.getContext('2d');
-
-            // Texte courbe le long d'un bras spiral
-            // reversed=true : parcourt de rEnd→rStart pour que le texte soit lisible
-            const drawCurvedLabel = (arm, rStart, rEnd, text, fontSize, color) => {
-                const STEPS = 500;
-                const pts = [];
-                for (let i = 0; i <= STEPS; i++) {
-                    const r = rStart + (rEnd - rStart) * (i / STEPS);
-                    const lr = Math.max(r - arm.start, 0);
-                    const wave = Math.sin(lr * 0.085 + arm.phase * 1.3) * arm.sway;
-                    const ang = arm.phase + lr * arm.twist + wave;
-                    pts.push({ x: CX + Math.cos(ang) * r * SCALE, y: CY + Math.sin(ang) * r * SCALE });
-                }
-                const arcL = [0];
-                for (let i = 1; i < pts.length; i++) {
-                    const ddx = pts[i].x - pts[i-1].x, ddy = pts[i].y - pts[i-1].y;
-                    arcL.push(arcL[i-1] + Math.sqrt(ddx*ddx + ddy*ddy));
-                }
-                const total = arcL[arcL.length - 1];
-
-                annCtx.save();
-                annCtx.font = `italic bold ${fontSize}px ${fontBase}`;
-                annCtx.fillStyle = color;
-                annCtx.textBaseline = 'middle';
-
-                const chars = [...text];
-                const cw = chars.map(c => annCtx.measureText(c).width);
-                const tw = cw.reduce((a, b) => a + b, 0);
-                let pos = (total - tw) / 2;
-
-                const findPt = (s) => {
-                    const sc = Math.max(0, Math.min(total, s));
-                    let lo = 0, hi = pts.length - 1;
-                    while (lo < hi - 1) {
-                        const mid = (lo + hi) >> 1;
-                        if (arcL[mid] <= sc) lo = mid; else hi = mid;
-                    }
-                    const t = (sc - arcL[lo]) / Math.max(0.001, arcL[hi] - arcL[lo]);
-                    return {
-                        x:     pts[lo].x + t * (pts[hi].x - pts[lo].x),
-                        y:     pts[lo].y + t * (pts[hi].y - pts[lo].y),
-                        angle: Math.atan2(pts[hi].y - pts[lo].y, pts[hi].x - pts[lo].x),
-                    };
-                };
-
-                chars.forEach((ch, ci) => {
-                    const pt = findPt(pos + cw[ci] / 2);
-                    annCtx.save();
-                    annCtx.translate(pt.x, pt.y);
-                    annCtx.rotate(pt.angle);
-                    annCtx.fillText(ch, -cw[ci] / 2, 0);
-                    annCtx.restore();
-                    pos += cw[ci];
-                });
-                annCtx.restore();
-            };
-
-            // Cercles concentriques (distances)
-            const lyRings = [15000, 30000, 45000, 60000, 75000];
-            annCtx.setLineDash([5, 12]);
-            lyRings.forEach((ly, i) => {
-                const r = lyToU(ly) * SCALE;
-                annCtx.strokeStyle = `rgba(140, 190, 255, ${i < 4 ? 0.20 : 0.12})`;
-                annCtx.lineWidth = 1.2;
-                annCtx.beginPath();
-                annCtx.arc(CX, CY, r, 0, Math.PI * 2);
-                annCtx.stroke();
-            });
-
-            // Lignes radiales tous les 30°
-            annCtx.lineWidth = 0.8;
-            annCtx.strokeStyle = 'rgba(140, 190, 255, 0.09)';
-            for (let L = 0; L < 360; L += 30) {
-                const Lr = L * Math.PI / 180;
-                const r1 = lyToU(8000) * SCALE, r2 = lyToU(72000) * SCALE;
-                annCtx.beginPath();
-                annCtx.moveTo(CX - r1 * Math.sin(Lr), CY - r1 * Math.cos(Lr));
-                annCtx.lineTo(CX - r2 * Math.sin(Lr), CY - r2 * Math.cos(Lr));
-                annCtx.stroke();
-            }
-            annCtx.setLineDash([]);
-
-            // Labels de degrés
-            annCtx.textAlign = 'center';
-            annCtx.textBaseline = 'middle';
-            for (let L = 0; L < 360; L += 30) {
-                const Lr = L * Math.PI / 180;
-                const rd = lyToU(79000) * SCALE;
-                annCtx.font = `bold 30px ${fontBase}`;
-                annCtx.fillStyle = 'rgba(180, 215, 255, 0.72)';
-                annCtx.fillText(`${L}°`, CX - rd * Math.sin(Lr), CY - rd * Math.cos(Lr));
-            }
-
-            // "Galactic Longitude" au 0°
-            annCtx.font = `22px ${fontBase}`;
-            annCtx.fillStyle = 'rgba(180, 215, 255, 0.50)';
-            const rTop = lyToU(84000) * SCALE;
-            annCtx.fillText('Galactic Longitude', CX, CY - rTop);
-
-            // Labels de distance (axe légèrement décalé du 0°)
-            annCtx.textAlign = 'left';
-            annCtx.font = `20px ${fontBase}`;
-            annCtx.fillStyle = 'rgba(140, 190, 255, 0.45)';
-            lyRings.forEach(ly => {
-                const Lr2 = 3 * Math.PI / 180;
-                const r2 = lyToU(ly) * SCALE;
-                annCtx.fillText(`${ly / 1000}k ly`, CX - r2 * Math.sin(Lr2) + 6, CY - r2 * Math.cos(Lr2));
-            });
-
-            if (!selectedExternalGalaxy) {
-                // Marqueur du Soleil
-                const sunPt3d = getArmCenterPoint(armDefinitions[0], GALAXY_SUN_ORBIT_RADIUS);
-                const sCx = CX + sunPt3d.x * SCALE;
-                const sCy = CY + sunPt3d.z * SCALE;
-                annCtx.beginPath();
-                annCtx.arc(sCx, sCy, 7, 0, Math.PI * 2);
-                annCtx.fillStyle = 'rgba(255,245,160,0.92)';
-                annCtx.fill();
-                annCtx.strokeStyle = 'rgba(255,245,160,0.45)';
-                annCtx.lineWidth = 1.5;
-                annCtx.stroke();
-                annCtx.font = `bold 22px ${fontBase}`;
-                annCtx.fillStyle = 'rgba(255,250,190,0.88)';
-                annCtx.textAlign = 'center';
-                annCtx.textBaseline = 'top';
-                annCtx.fillText('Sun', sCx, sCy + 13);
-            }
-
-            const annTex = new THREE.CanvasTexture(annCanvas);
-            const annPlane = new THREE.Mesh(
-                new THREE.PlaneGeometry(PLANE_R * 2, PLANE_R * 2),
-                new THREE.MeshBasicMaterial({
-                    map: annTex, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-                })
-            );
-            annPlane.rotation.x = -Math.PI / 2;
-            annPlane.position.y = 0.05;
-            if (selectedExternalGalaxyRef.current) annPlane.visible = false;
-            galaxyDisk.add(annPlane);
-            galaxyAnnotationPlaneRef.current = annPlane;
-
-            // ── Vignette : fondu radial noir sur les bords de la galaxie ─────────
-            const vigSize = 1024;
-            const vigCanvas = document.createElement('canvas');
-            vigCanvas.width = vigSize; vigCanvas.height = vigSize;
-            const vigCtx = vigCanvas.getContext('2d');
-            const vigGrad = vigCtx.createRadialGradient(
-                vigSize / 2, vigSize / 2, vigSize * 0.34,
-                vigSize / 2, vigSize / 2, vigSize * 0.5
-            );
-            vigGrad.addColorStop(0, 'rgba(0,0,0,0)');
-            vigGrad.addColorStop(0.6, 'rgba(0,0,0,0.55)');
-            vigGrad.addColorStop(1.0, 'rgba(0,0,0,1)');
-            vigCtx.fillStyle = vigGrad;
-            vigCtx.fillRect(0, 0, vigSize, vigSize);
-            const vigTex = new THREE.CanvasTexture(vigCanvas);
-            const vigPlane = new THREE.Mesh(
-                new THREE.PlaneGeometry(PLANE_R * 2.6, PLANE_R * 2.6),
-                new THREE.MeshBasicMaterial({
-                    map: vigTex, transparent: true, depthWrite: false,
-                    side: THREE.DoubleSide, blending: THREE.NormalBlending,
-                })
-            );
-            vigPlane.rotation.x = -Math.PI / 2;
-            vigPlane.position.y = 0.06;
-            if (selectedExternalGalaxyRef.current) vigPlane.visible = false;
-            galaxyDisk.add(vigPlane);
-            galaxyVignettePlaneRef.current = vigPlane;
-
-            // Halo dummy
-            halo = new THREE.Group();
-            galaxyRoot.add(halo);
-
-            // ── Étoiles jaillissant du centre vers la caméra (effet de profondeur) ──
-            ESC_COUNT = 500;
-            escPos = new Float32Array(ESC_COUNT * 3);
-            escVel = new Float32Array(ESC_COUNT * 3);
-            const escCol = new Float32Array(ESC_COUNT * 3);
-            for (let i = 0; i < ESC_COUNT; i++) {
-                // Position initiale aléatoire entre Y=0 et Y=200 pour une répartition fluide
-                const r0    = random() * 18;
-                const angle = random() * Math.PI * 2;
-                const yInit = random() * 200;
-                escPos[i*3]   = Math.cos(angle) * r0;
-                escPos[i*3+1] = yInit;
-                escPos[i*3+2] = Math.sin(angle) * r0;
-                // Vitesse : majoritairement vers le haut (vers la caméra à Y=220)
-                const spd = 0.06 + Math.pow(random(), 1.5) * 0.14;
-                escVel[i*3]   = (random() - 0.5) * 0.008;
-                escVel[i*3+1] = spd;
-                escVel[i*3+2] = (random() - 0.5) * 0.008;
-                const t = random();
-                if (t < 0.5)       { escCol[i*3]=1;    escCol[i*3+1]=1;    escCol[i*3+2]=1; }
-                else if (t < 0.75) { escCol[i*3]=0.72; escCol[i*3+1]=0.86; escCol[i*3+2]=1; }
-                else               { escCol[i*3]=1;    escCol[i*3+1]=0.94; escCol[i*3+2]=0.70; }
-            }
-            const escGeo = new THREE.BufferGeometry();
-            escGeo.setAttribute('position', new THREE.BufferAttribute(escPos, 3));
-            escGeo.setAttribute('color',    new THREE.BufferAttribute(escCol, 3));
-            escStars = new THREE.Points(escGeo, new THREE.PointsMaterial({
-                map: starSpriteTexture, vertexColors: true, size: 0.55,
-                sizeAttenuation: true, transparent: true, opacity: 0.90,
-                depthWrite: false, alphaTest: 0.02,
-            }));
-            galaxyRoot.add(escStars);
-            galaxyRootRef.current._escStars = escStars;
-
-            // ── Étoiles flottantes (effet de profondeur / parallaxe) ─────────
-            const FLOAT_COUNT = 160;
-            const floatPos   = new Float32Array(FLOAT_COUNT * 3);
-            const floatPhase = new Float32Array(FLOAT_COUNT); // phase sinusoïdale individuelle
-            const floatAmp   = new Float32Array(FLOAT_COUNT); // amplitude verticale
-            const floatCol   = new Float32Array(FLOAT_COUNT * 3);
-            for (let i = 0; i < FLOAT_COUNT; i++) {
-                const r = 15 + random() * 170;
-                const a = random() * Math.PI * 2;
-                floatPos[i*3]   = Math.cos(a) * r;
-                floatPos[i*3+1] = (random() - 0.5) * 55; // répartis en hauteur
-                floatPos[i*3+2] = Math.sin(a) * r;
-                floatPhase[i] = random() * Math.PI * 2;
-                floatAmp[i]   = 3 + random() * 12;
-                const t2 = random();
-                if (t2 < 0.5)       { floatCol[i*3]=1;    floatCol[i*3+1]=1;    floatCol[i*3+2]=1; }
-                else if (t2 < 0.75) { floatCol[i*3]=0.75; floatCol[i*3+1]=0.88; floatCol[i*3+2]=1; }
-                else               { floatCol[i*3]=1;    floatCol[i*3+1]=0.92; floatCol[i*3+2]=0.65; }
-            }
-            const floatGeo = new THREE.BufferGeometry();
-            floatGeo.setAttribute('position', new THREE.BufferAttribute(floatPos, 3));
-            floatGeo.setAttribute('color',    new THREE.BufferAttribute(floatCol, 3));
-            const floatStars = new THREE.Points(floatGeo, new THREE.PointsMaterial({
-                map: starSpriteTexture, vertexColors: true, size: 0.38,
-                sizeAttenuation: true, transparent: true, opacity: 0.70,
-                depthWrite: false, alphaTest: 0.02,
-            }));
-            galaxyRoot.add(floatStars);
-
-            // Stocker pour la boucle d'animation
-            galaxyRootRef.current._floatPos   = floatPos;
-            galaxyRootRef.current._floatPhase = floatPhase;
-            galaxyRootRef.current._floatAmp   = floatAmp;
-            galaxyRootRef.current._floatStars = floatStars;
-            galaxyRootRef.current._floatCount = FLOAT_COUNT;
-        }
+        // Stocker pour la boucle d'animation
+        galaxyRootRef.current._floatPos   = floatPos;
+        galaxyRootRef.current._floatPhase = floatPhase;
+        galaxyRootRef.current._floatAmp   = floatAmp;
+        galaxyRootRef.current._floatStars = floatStars;
+        galaxyRootRef.current._floatCount = FLOAT_COUNT;
 
         const galaxySunPoint = getArmCenterPoint(armDefinitions[0], GALAXY_SUN_ORBIT_RADIUS);
         const galaxySun = makeSphere(0.9, '#fff3b0', '#ffcf66', 20);
@@ -2792,7 +1109,7 @@ export default function SolarSystemScene({
 
                 // Texture procédurale selon type de planète (seed basé sur le nom pour cohérence avec le catalogue)
                 if (cfg.visualType) {
-                    const planetSeed = _hashStr(cfg.name ?? String(pi));
+                    const planetSeed = hashString(cfg.name ?? String(pi));
                     const planetTex = makeExoPlanetTexture(cfg.visualType, cfg.color, planetSeed);
                     mesh.material.map = planetTex;
                     mesh.material.color.set(0xffffff);
@@ -2855,17 +1172,6 @@ export default function SolarSystemScene({
             const hzRings = [];
             if (sys.habitableZone) {
                 const { innerR, outerR } = sys.habitableZone;
-                const makeDashedCircle = (radius, color, opacity) => {
-                    const pts = Array.from({ length: 129 }, (_, i) => {
-                        const a = (i / 128) * Math.PI * 2;
-                        return new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius);
-                    });
-                    const geo = new THREE.BufferGeometry().setFromPoints(pts);
-                    const mat = new THREE.LineDashedMaterial({ color, dashSize: 1.2, gapSize: 0.8, transparent: true, opacity, depthWrite: false });
-                    const line = new THREE.Line(geo, mat);
-                    line.computeLineDistances();
-                    return line;
-                };
                 // Zone remplie subtile
                 const fillGeo = new THREE.RingGeometry(innerR, outerR, 128);
                 fillGeo.rotateX(-Math.PI / 2);
@@ -2905,17 +1211,6 @@ export default function SolarSystemScene({
         {
             const hzInner = 0.953 * 16;
             const hzOuter = 1.374 * 16;
-            const makeDashedCircle = (radius, color, opacity) => {
-                const pts = Array.from({ length: 129 }, (_, i) => {
-                    const a = (i / 128) * Math.PI * 2;
-                    return new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius);
-                });
-                const geo = new THREE.BufferGeometry().setFromPoints(pts);
-                const mat = new THREE.LineDashedMaterial({ color, dashSize: 1.2, gapSize: 0.8, transparent: true, opacity, depthWrite: false });
-                const line = new THREE.Line(geo, mat);
-                line.computeLineDistances();
-                return line;
-            };
             const fillGeo = new THREE.RingGeometry(hzInner, hzOuter, 128);
             fillGeo.rotateX(-Math.PI / 2);
             const fill = new THREE.Mesh(fillGeo, new THREE.MeshBasicMaterial({ color: '#22ff66', transparent: true, opacity: 0.025, side: THREE.DoubleSide, depthWrite: false }));
@@ -3108,7 +1403,7 @@ export default function SolarSystemScene({
         const applyZoom = (clientX, clientY, sign) => {
             // sign > 0 = zoom out, sign < 0 = zoom in
             if (selectedExternalGalaxyRef.current) return;
-            if (isMilkyWayModeRef.current && !USE_3D_GALAXY) return;
+            if (isMilkyWayModeRef.current) return;
             const rect = el.getBoundingClientRect();
             const ndx = ((clientX - rect.left) / rect.width) * 2 - 1;
             const ndy = -((clientY - rect.top) / rect.height) * 2 + 1;
@@ -3128,7 +1423,7 @@ export default function SolarSystemScene({
                 planetsRef.current,
                 extraSystemsRef.current,
             );
-            const isGalaxy = isMilkyWayModeRef.current && !USE_3D_GALAXY;
+            const isGalaxy = isMilkyWayModeRef.current;
             const effectiveMin = isGalaxy ? MIN_DIST_GALAXY : minDist;
             const effectiveMax = isGalaxy ? MAX_DIST_GALAXY : MAX_DIST_SOLAR;
             minCamDistRef.current = effectiveMin;
@@ -3200,7 +1495,7 @@ export default function SolarSystemScene({
         let galaxyDragActive = false;
         let galaxyDragLastX  = 0;
         const onGalaxyPointerDown = (e) => {
-            if (!isMilkyWayModeRef.current || USE_3D_GALAXY || selectedExternalGalaxyRef.current) return;
+            if (!isMilkyWayModeRef.current || selectedExternalGalaxyRef.current) return;
             galaxyDragActive = true;
             galaxyDragLastX  = e.clientX;
         };
@@ -3269,7 +1564,7 @@ export default function SolarSystemScene({
                 }
 
                 // Mode image : float stars + labels
-                if (!USE_3D_GALAXY && !selectedExternalGalaxyRef.current) {
+                if (!selectedExternalGalaxyRef.current) {
                     // Float stars
                     const fr = galaxyRootRef.current;
                     if (fr && fr._floatStars) {
@@ -3302,16 +1597,6 @@ export default function SolarSystemScene({
                     posAttr.needsUpdate = true;
                 }
 
-                coreGlows.forEach((glow, index) => {
-                    glow.material.opacity = coreGlowSpecs[index].opacity * (0.96 + Math.sin(now * 0.00035 + index) * 0.04);
-                });
-                armGlowRibbons.forEach(({ broadRibbon, coreRibbon }, index) => {
-                    broadRibbon.material.opacity = (index < 2 ? 0.2 : 0.13) * (0.98 + Math.sin(now * 0.00016 + index) * 0.03);
-                    coreRibbon.material.opacity = (index < 2 ? 0.15 : 0.1) * (0.98 + Math.sin(now * 0.00019 + index * 1.7) * 0.03);
-                });
-                gasClouds.forEach((cloud, index) => {
-                    cloud.material.opacity = 0.18 + ((Math.sin(now * 0.00045 + index * 0.51) + 1) * 0.5) * 0.16;
-                });
                 Object.values(galaxyStarsRef.current).forEach(s => { s.rotation.y += 0.01 * deltaFrames; });
                 if (transition.phase === 'galaxy-approach') {
                     const approachStar = transition.targetStarMesh ?? galaxySun;
@@ -3333,7 +1618,7 @@ export default function SolarSystemScene({
                     }
                 } else {
                     // En mode image, on gère zoom+spin nous-mêmes ; OrbitControls doit rester désactivé
-                    controls.enabled = USE_3D_GALAXY; // eslint-disable-line no-constant-condition
+                    controls.enabled = false;
                     setOverlayOpacity(0);
                 }
                 controls.update();
@@ -3434,55 +1719,19 @@ export default function SolarSystemScene({
             });
 
             // Animation systèmes extra (Kepler…)
-            const isCatalog = viewModeRef.current === 'catalog';
-            const currentSystemId = activeStarSystemRef.current;
-
-            Object.entries(extraSystemsRef.current).forEach(([sysId, { starMesh: sm, planets: sysPlanets, hzRings }]) => {
-                const isActiveSystem = sysId === currentSystemId;
-
+            Object.values(extraSystemsRef.current).forEach(({ starMesh: sm, planets: sysPlanets, hzRings }) => {
                 if (sm) {
-                    if (!isCatalog || !isActiveSystem) {
-                        sm.rotation.y += 0.0016 * deltaFrames;
-                    }
+                    sm.rotation.y += 0.0016 * deltaFrames;
                     if (sm.material?.uniforms?.uTime) sm.material.uniforms.uTime.value = now;
                 }
 
-                // HZ rings: hidden in catalog mode or when toggled off
-                if (hzRings) hzRings.forEach(r => { r.visible = !isCatalog && showHZRef.current; });
-
-                // Catalog sort
-                let catalogOrder = null;
-                if (isCatalog && isActiveSystem && sysPlanets.length > 0) {
-                    const sortKey = catalogSortRef.current;
-                    const sorted = [...sysPlanets].sort((a, b) => {
-                        if (sortKey === 'size') return a.size - b.size;
-                        if (sortKey === 'mass') return a.massEarth - b.massEarth;
-                        return a.r - b.r;
-                    });
-                    const n = sorted.length;
-                    const spacing = Math.min(14, Math.max(6, 90 / n));
-                    catalogOrder = new Map(sorted.map((p, i) => [p, (i - (n - 1) / 2) * spacing]));
-                }
+                if (hzRings) hzRings.forEach(r => { r.visible = showHZRef.current; });
 
                 sysPlanets.forEach((p) => {
-                    if (isCatalog && isActiveSystem && catalogOrder) {
-                        const targetX = catalogOrder.get(p) ?? 0;
-                        p.orbitGroup.position.x = THREE.MathUtils.lerp(p.orbitGroup.position.x, targetX, damp(0.04));
-                        p.orbitGroup.position.y = THREE.MathUtils.lerp(p.orbitGroup.position.y, 0, damp(0.04));
-                        p.orbitGroup.position.z = THREE.MathUtils.lerp(p.orbitGroup.position.z, 0, damp(0.04));
-                        p.orbitGroup.rotation.x = THREE.MathUtils.lerp(p.orbitGroup.rotation.x, 0, damp(0.04));
-                        p.group.position.set(0, 0, 0);
-                        p.arc.visible = false;
-                    } else {
-                        p.orbitGroup.position.x = THREE.MathUtils.lerp(p.orbitGroup.position.x, 0, damp(0.04));
-                        p.orbitGroup.position.y = THREE.MathUtils.lerp(p.orbitGroup.position.y, 0, damp(0.04));
-                        p.orbitGroup.position.z = THREE.MathUtils.lerp(p.orbitGroup.position.z, 0, damp(0.04));
-                        p.orbitGroup.rotation.x = THREE.MathUtils.lerp(p.orbitGroup.rotation.x, p.orbitInclination ?? 0, damp(0.04));
-                        p.angle += THREE.MathUtils.degToRad(p.speed) * deltaFrames;
-                        p.group.position.set(Math.cos(p.angle) * p.r, 0, Math.sin(p.angle) * p.r);
-                        p.arc.visible = true;
-                        p.arc.rotation.y = Math.PI - p.angle;
-                    }
+                    p.angle += THREE.MathUtils.degToRad(p.speed) * deltaFrames;
+                    p.group.position.set(Math.cos(p.angle) * p.r, 0, Math.sin(p.angle) * p.r);
+                    p.arc.visible = true;
+                    p.arc.rotation.y = Math.PI - p.angle;
 
                     p.mesh.rotation.y += 0.004 * p.rotDir * deltaFrames;
                     if (p.clouds) p.clouds.rotation.y += 0.0028 * deltaFrames;
@@ -3490,7 +1739,7 @@ export default function SolarSystemScene({
 
                     const isSel = p.mesh.userData.name === sel;
                     const targetMeshOp = sel ? (isSel ? 1 : 0) : 1.0;
-                    const targetArcOp  = (!isCatalog && sel) ? (isSel ? 0.4 : 0) : (isCatalog ? 0 : 0.4);
+                    const targetArcOp  = sel ? (isSel ? 0.4 : 0) : 0.4;
                     p.mesh.material.opacity = THREE.MathUtils.lerp(p.mesh.material.opacity, targetMeshOp, damp(0.06));
                     p.arc.material.opacity  = THREE.MathUtils.lerp(p.arc.material.opacity,  targetArcOp,  damp(0.06));
                     if (p.clouds) p.clouds.material.opacity = p.mesh.material.opacity * 0.52;
@@ -3791,7 +2040,7 @@ export default function SolarSystemScene({
     // ── Raycasting ────────────────────────────────────────────────────────
     const handlePointerDown = useCallback((e) => {
         pointerRef.current = { down: true, moved: false };
-        if (isMilkyWayMode && !USE_3D_GALAXY) galaxySpinRef.current.lastX = e.clientX;
+        if (isMilkyWayMode) galaxySpinRef.current.lastX = e.clientX;
         hideSunTooltip();
         hideHoverRing();
         if (mountRef.current) mountRef.current.style.cursor = 'grabbing';
@@ -3801,7 +2050,7 @@ export default function SolarSystemScene({
         if (pointerRef.current.down) {
             pointerRef.current.moved = true;
             // Drag-to-spin en mode galaxie image : sens horaire uniquement
-            if (isMilkyWayMode && !USE_3D_GALAXY) {
+            if (isMilkyWayMode) {
                 const spin = galaxySpinRef.current;
                 if (spin.lastX !== null) {
                     const dx = e.clientX - spin.lastX;
