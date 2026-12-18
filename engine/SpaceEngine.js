@@ -183,7 +183,7 @@ export class SpaceEngine {
 
         if (galaxyModeChanged || next.system !== prev.system) this.applyModeCamera();
         this.loop.setIdleFps(this.isGalaxyMode() ? GALAXY_IDLE_FPS : SOLAR_SYSTEM_IDLE_FPS);
-        this.loop.boost();
+        this.loop.boost(); // 60 FPS pendant les mouvements de caméra qui suivent un changement de vue
     }
 
     /** Vue d'ensemble du système visité (sans effet pendant une transition). */
