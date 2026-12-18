@@ -14,7 +14,7 @@ const { values: args } = parseArgs({ options: {
 const TOLERANCE = 1.10;
 
 async function runOnce(dir) {
-    const browser = await chromium.launch({ args: ['--enable-precise-memory-info', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+    const browser = await chromium.launch({ args: ['--enable-precise-memory-info', '--js-flags=--expose-gc', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await mockApi(page, dir, { exoplanets: 2500, galaxies: 4000 });
     const t0 = Date.now();
@@ -22,7 +22,8 @@ async function runOnce(dir) {
     await page.waitForSelector('canvas', { timeout: 60000 });
     const tCanvasMs = Date.now() - t0;
     await page.waitForTimeout(9000);
-    const heapMB = await page.evaluate(() => performance.memory.usedJSHeapSize / 1e6);
+    // Mémoire retenue : on force le ramasse-miettes, sinon la mesure dépend surtout des déchets en attente.
+    const heapMB = await page.evaluate(() => { window.gc(); window.gc(); return performance.memory.usedJSHeapSize / 1e6; });
     await browser.close();
     return { tCanvasMs, heapMB };
 }

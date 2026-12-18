@@ -40,7 +40,7 @@ const PLANET_TEXTURE_BASE = '/textures/planets';
 const STAR_TEXTURE_BASE = '/textures/stars';
 const MOON_TEXTURE_BASE = '/textures/moons';
 
-// Reprend exactement les données de PLANET_DATA dans SolarSystemScene.js
+// Reprend exactement les données de PLANET_DATA (engine/config.js)
 const SOLAR_RING_DATA = {
     saturne: { innerScale: 1.11, outerScale: 2.32, color: '#d4c088', opacity: 0.75, tilt: 26.73, banded: true, texturePath: '/textures/planets/saturne_anneaux.png' },
     uranus:  { innerScale: 1.58, outerScale: 2.05, color: '#c9efe6', opacity: 0.28, tilt: 97.77 },

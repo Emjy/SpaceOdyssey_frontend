@@ -14,7 +14,7 @@ import Informations     from './Informations';
 import CatalogView      from './CatalogView';
 import InfinityLoader   from './InfinityLoader';
 
-const SolarSystemScene = dynamic(() => import('./SolarSystemScene'), { ssr: false });
+const SpaceScene = dynamic(() => import('./SpaceScene'), { ssr: false });
 
 export default function HomePage() {
     const [mobileInfoOpen, setMobileInfoOpen] = useState(false);
@@ -132,7 +132,7 @@ export default function HomePage() {
                 className={styles.sceneLayer}
                 style={isCatalog || shouldUseExternalGalaxyHero ? { visibility: 'hidden' } : undefined}
             >
-                <SolarSystemScene
+                <SpaceScene
                     planets={planets}
                     asteroids={asteroids}
                     exoplanetSystems={exoplanetSystems}
@@ -146,7 +146,6 @@ export default function HomePage() {
                     selectedMoon={selectedMoon}
                     moons={moons}
                     nbMoons={nbMoons}
-                    focusOnSolarSystem={focusOnSolarSystem}
                     focusStarSystem={focusStarSystem}
                     focusPlanet={focusPlanet}
                     focusAsteroid={focusAsteroid}

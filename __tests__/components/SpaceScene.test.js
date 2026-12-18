@@ -1,0 +1,98 @@
+import React, { StrictMode } from 'react';
+import { render, act } from '@testing-library/react';
+
+const instances = [];
+jest.mock('../../engine/SpaceEngine', () => ({
+    SpaceEngine: jest.fn().mockImplementation(() => {
+        const listeners = {};
+        const engine = {
+            listeners,
+            disposed: false,
+            on: jest.fn((type, fn) => { listeners[type] = fn; return () => { delete listeners[type]; }; }),
+            setData: jest.fn(),
+            setView: jest.fn(),
+            setMoons: jest.fn(),
+            resetView: jest.fn(),
+            topView: jest.fn(),
+            sideView: jest.fn(),
+            focusStar: jest.fn(),
+            dispose: jest.fn(() => { engine.disposed = true; }),
+        };
+        instances.push(engine);
+        return engine;
+    }),
+}));
+jest.mock('../../lib/solarApi', () => ({
+    fetchBody: jest.fn(() => Promise.resolve(null)),
+    getMoonStubsFromPlanet: jest.fn(() => []),
+}));
+
+// eslint-disable-next-line import/first
+import SpaceScene from '../../components/SpaceScene';
+
+const baseProps = {
+    planets: [{ id: 'mars', englishName: 'Mars' }],
+    selectedMilkyWay: 'Solar System',
+    focusPlanet: jest.fn(),
+    focusMoon: jest.fn(),
+    focusAsteroid: jest.fn(),
+    focusStarSystem: jest.fn(),
+};
+
+beforeEach(() => { instances.length = 0; jest.clearAllMocks(); });
+
+describe('SpaceScene', () => {
+    test('StrictMode : un seul moteur vivant, l’autre est libéré', () => {
+        const { unmount } = render(<StrictMode><SpaceScene {...baseProps} /></StrictMode>);
+        const alive = instances.filter((e) => !e.disposed);
+        expect(instances.length).toBeGreaterThanOrEqual(1);
+        expect(alive).toHaveLength(1);
+        instances.filter((e) => e !== alive[0]).forEach((e) => expect(e.dispose).toHaveBeenCalled());
+        unmount();
+        expect(alive[0].dispose).toHaveBeenCalled();
+    });
+
+    test('les données et la vue sont transmises au moteur', () => {
+        render(<SpaceScene {...baseProps} selectedPlanet="mars" showHZ={false} />);
+        const engine = instances.at(-1);
+        expect(engine.setData).toHaveBeenCalledWith(expect.objectContaining({ planets: baseProps.planets }));
+        expect(engine.setView).toHaveBeenLastCalledWith(expect.objectContaining({
+            system: 'solar',
+            selection: { planet: 'mars', moon: null, asteroid: null },
+            showHabitableZone: false,
+        }));
+    });
+
+    test('incrémenter topDownNonce → topView appelé une fois (rien au montage)', () => {
+        const { rerender } = render(<SpaceScene {...baseProps} topDownNonce={2} />);
+        const engine = instances.at(-1);
+        expect(engine.topView).not.toHaveBeenCalled();
+        rerender(<SpaceScene {...baseProps} topDownNonce={3} />);
+        expect(engine.topView).toHaveBeenCalledTimes(1);
+    });
+
+    test('un select planète → focusPlanet(id, systemId)', () => {
+        render(<SpaceScene {...baseProps} />);
+        const engine = instances.at(-1);
+        act(() => engine.listeners.select({ type: 'planet', id: 'mars', systemId: 'solar' }));
+        expect(baseProps.focusPlanet).toHaveBeenCalledWith('mars', 'solar');
+        act(() => engine.listeners.select({ type: 'galaxy-star', id: 'HOST-1', systemId: 'HOST-1' }));
+        expect(baseProps.focusStarSystem).toHaveBeenCalledWith('HOST-1');
+        act(() => engine.listeners.select({ type: 'moon', id: 'lune', parentId: 'terre' }));
+        expect(baseProps.focusMoon).toHaveBeenCalledWith('lune', 'terre');
+    });
+
+    test('overlay et infobulle passent par le DOM, sans re-render', () => {
+        const { container } = render(<SpaceScene {...baseProps} />);
+        const engine = instances.at(-1);
+        act(() => engine.listeners.overlay(0.5));
+        act(() => engine.listeners.tooltip({ text: 'MARS', x: 10, y: 20 }));
+        expect(container.textContent).toContain('MARS');
+        const tooltip = container.querySelector('[data-role="tooltip"]');
+        expect(tooltip.style.opacity).toBe('1');
+        expect(tooltip.style.left).toBe('10px');
+        expect(container.querySelector('[data-role="overlay"]').style.opacity).toBe('0.5');
+        act(() => engine.listeners.tooltip(null));
+        expect(tooltip.style.opacity).toBe('0');
+    });
+});
