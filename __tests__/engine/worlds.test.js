@@ -137,8 +137,10 @@ describe('proximité', () => {
         const terre = engine.solar.getPlanetEntry('terre');
         const pos = new THREE.Vector3();
         terre.group.getWorldPosition(pos);
-        // au-dessus de la Terre : aucune autre orbite n'est plus proche
+        // caméra 5 unités au-dessus de la Terre ; la cible reste loin dessous, car sans sélection
+        // la caméra ne s'approche pas à moins d'environ 25 unités de sa cible (règle d'origine)
         engine.camera.position.copy(pos).add(new THREE.Vector3(0, 5, 0));
+        engine.controls.target.copy(pos).add(new THREE.Vector3(0, -40, 0));
         engine.rig.holdDistance(); // comme après un zoom manuel
         advance(17); advance(17); advance(17);
         expect(events).toEqual(['terre']);
