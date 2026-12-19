@@ -90,7 +90,7 @@ export class SpaceEngine {
         this.ambient = ambient;
         this.scene.add(ambient, starLight);
         this.solar = new SolarSystemWorld(this.ctx);
-        this.moons = new MoonSystem();
+        this.moons = new MoonSystem(this.ctx);
         this.neighborhood = new NeighborhoodWorld(this.ctx);
         this.travel = new StarTravel();
         this.travelOffset = new THREE.Vector3();
@@ -428,7 +428,7 @@ export class SpaceEngine {
         if (star) animateStar(star, this.starLight, frame.now, frame.deltaFrames);
         this.solar.update(frame);
         this.exo?.update(frame);
-        this.moons.update(frame);
+        this.moons.update(frame, star?.getWorldPosition(this.tmpStarPos ??= new THREE.Vector3()));
         this.followSelection();
         this.updateProximity();
         const { planet, moon, asteroid } = this.view.selection;
