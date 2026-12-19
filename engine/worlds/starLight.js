@@ -2,9 +2,18 @@ import * as THREE from 'three';
 import { SUN_PULSE_SPEED } from '../config';
 import { updateBoilingMesh } from '../geometry/boiling';
 
-/** Lumières de la scène : ambiance faible (côté nuit sombre) + lumière de l'étoile au centre. */
+const AMBIENT_NEAR = 0.35; // près d'une planète : vrai côté nuit
+const AMBIENT_FAR = 1.2;   // vue d'ensemble : les planètes restent lisibles
+
+/** Intensité de l'ambiance selon la distance caméra → cible (lissage entre 8 et 120 unités). */
+export function ambientForDistance(distance) {
+    const t = THREE.MathUtils.smoothstep(distance, 8, 120);
+    return AMBIENT_NEAR + (AMBIENT_FAR - AMBIENT_NEAR) * t;
+}
+
+/** Lumières de la scène : ambiance (réglée par ambientForDistance) + lumière de l'étoile au centre. */
 export function makeStarLights() {
-    const ambient = new THREE.AmbientLight(0x334466, 1.8);
+    const ambient = new THREE.AmbientLight(0x334466, AMBIENT_NEAR);
     // distance 0 (pas de coupure), decay 1 (1/r) pour atteindre les planètes lointaines
     const starLight = new THREE.PointLight(0xfff5e0, 420, 0, 1);
     return { ambient, starLight };

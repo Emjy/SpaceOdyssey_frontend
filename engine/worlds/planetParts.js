@@ -58,7 +58,9 @@ export function fadeForSelection(p, selected, damp) {
 export function applySurfaceTexture(material, tex) {
     material.map = tex;
     material.color.set(0xffffff);
-    material.emissive.set(0x000000);
-    material.emissiveIntensity = 0;
+    if (!material.emissiveMap) { // garder les lumières de nuit déjà posées
+        material.emissive.set(0x000000);
+        material.emissiveIntensity = 0;
+    }
     material.needsUpdate = true;
 }

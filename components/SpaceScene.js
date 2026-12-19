@@ -6,8 +6,13 @@ import { EXTRA_STAR_SYSTEMS } from '../data/starSystems';
 import { useMoonBodies } from '../hooks/useMoonBodies';
 import useNeighborhoodData from '../hooks/useNeighborhoodData';
 import NeighborhoodPanel from './NeighborhoodPanel';
+import { TEXTURE_CREDIT } from '../engine/materials/textureManifest';
 import { NEIGHBORHOOD_RADIUS_LY } from '../engine/config';
 
+const CREDIT_STYLE = {
+    position: 'absolute', left: 16, bottom: 10, margin: 0, fontSize: '0.7rem',
+    color: 'rgba(220, 230, 255, 0.5)', pointerEvents: 'none', zIndex: 2,
+};
 const OVERLAY_STYLE = {
     position: 'absolute',
     inset: 0,
@@ -190,6 +195,7 @@ export default function SpaceScene({
             <div ref={tooltipRef} data-role="tooltip" style={TOOLTIP_STYLE}>
                 <span ref={tooltipTextRef} />
             </div>
+            {activeSystem === 'solar' && <p style={CREDIT_STYLE}>{TEXTURE_CREDIT}</p>}
             {inNeighborhood && (
                 <NeighborhoodPanel
                     status={neighborhood.status}
