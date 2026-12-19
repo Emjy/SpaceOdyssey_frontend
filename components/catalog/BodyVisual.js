@@ -3,6 +3,8 @@
 import React from 'react';
 import styles from '../../styles/CatalogView.module.css';
 import { getMoonStretch } from '../../lib/bodies';
+import { solarConfigFor } from '../../engine/preview/BodyPreview';
+import BodyCanvas from './BodyCanvas';
 import { hashString } from '../../engine/utils/random';
 import { RING_TILT, getBodyVisual } from './visuals';
 import { hexToRgbObj, _rgba, _shift, drawExoPlanetCanvas } from './exoPlanetCanvas';
@@ -154,7 +156,7 @@ function RingCanvas({ sphereSize, ringData }) {
 
 // ── Composants visuels ────────────────────────────────────────────────────
 
-export default function BodyVisual({ body, kind = 'planet', size = 64, className = '' }) {
+function FlatBodyVisual({ body, kind = 'planet', size = 64, className = '' }) {
     const visual = getBodyVisual(body, kind);
     const [textureOk, setTextureOk] = React.useState(true);
     React.useEffect(() => { setTextureOk(true); }, [visual.texture]);
@@ -241,4 +243,35 @@ export default function BodyVisual({ body, kind = 'planet', size = 64, className
             {hasRings && <RingCanvas sphereSize={size} ringData={visual.ringData} />}
         </div>
     );
+}
+
+/** Type d'aperçu 3D : planète du système solaire, exoplanète ou lune ; null pour le reste. */
+function getPreviewKind(body, kind) {
+    if (kind === 'moon') return 'moon';
+    if (kind !== 'planet') return null;
+    if ((body?.isSolar || body?.bodyType === 'Planet') && solarConfigFor(body)) return 'planet';
+    return 'exo';
+}
+
+/**
+ * Corps céleste du catalogue : rendu 3D identique à la vue orbitale (BodyCanvas) ;
+ * la vignette plate ne sert qu'en secours, sans WebGL.
+ */
+export default function BodyVisual(props) {
+    const { body, kind = 'planet', size = 64, className = '' } = props;
+    const [unavailable, setUnavailable] = React.useState(false);
+    const onUnavailable = React.useCallback(() => setUnavailable(true), []);
+    const previewKind = getPreviewKind(body, kind);
+    if (previewKind && !unavailable) {
+        return (
+            <BodyCanvas
+                body={body}
+                kind={previewKind}
+                size={size}
+                className={[styles.bodyCanvas, className].filter(Boolean).join(' ')}
+                onUnavailable={onUnavailable}
+            />
+        );
+    }
+    return <FlatBodyVisual {...props} />;
 }

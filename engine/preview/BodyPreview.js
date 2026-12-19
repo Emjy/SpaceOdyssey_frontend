@@ -12,7 +12,7 @@ import { buildMoonBody, fitShape, moonTextureUrl } from '../bodies/moon';
 const FOV = 30;
 // Soleil loin en haut à gauche, devant : même lumière ponctuelle que l'orbite (les shaders
 // de nuit et d'ombres lisent sa position).
-const SUN_POSITION = new THREE.Vector3(-1, 0.75, 1.1).normalize().multiplyScalar(500);
+const SUN_POSITION = new THREE.Vector3(-1, 0.55, 0.75).normalize().multiplyScalar(500);
 const ENGLISH_NAMES = { mercury: 'mercure', earth: 'terre', saturn: 'saturne', pluto: 'pluton' };
 
 const normalize = (v) => String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '');
@@ -49,6 +49,8 @@ export class BodyPreview {
         else if (kind === 'exo') this.buildExo(body);
         else this.buildMoon(body, loadShape);
 
+        /** Rapport cadre / rayon du corps : l'aperçu déborde de la sphère (anneaux, halo). */
+        this.extent = this.frameRadius / this.radius;
         this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.01, 1000);
         const distance = (this.frameRadius / Math.tan(THREE.MathUtils.degToRad(FOV / 2))) * 1.04;
         this.camera.position.set(0, this.frameRadius * 0.12, distance);
@@ -91,6 +93,7 @@ export class BodyPreview {
                 styleSolarRing(ring, cfg.name);
             });
         }
+        this.radius = cfg.size;
         this.frameRadius = cfg.size * (cfg.rings ? cfg.rings.outerScale ?? 2.4 : 1.06);
         this.animate = (dt) => animateSolarBody(this.body, dt, SUN_POSITION);
     }
@@ -102,6 +105,7 @@ export class BodyPreview {
         this.scene.add(this.root);
         this.exoConfig = { ...planet, size };
         this.needsWork = !!planet.visualType; // texture ≈ 50 ms : une par image (PreviewRenderer)
+        this.radius = size;
         this.frameRadius = size * (planet.rings ? planet.rings.outerScale ?? 2.32 : 1.06);
         this.animate = (dt) => animateExoBody(this.body, dt);
     }
@@ -125,6 +129,7 @@ export class BodyPreview {
                 this.fitCamera();
             }, () => {});
         }
+        this.radius = 1;
         this.frameRadius = (mesh.userData.renderRadius ?? 1) * 1.06;
         this.animate = (dt) => {
             mesh.rotation.y -= 0.008 * dt;
