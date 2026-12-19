@@ -40,6 +40,7 @@ export class ExoSystemWorld {
         this.planets = [];
         this.hzRings = [];
         this.selectedPlanet = null;
+        this.pendingTextures = []; // générées une par image (≈ 50 ms chacune) pour ne pas figer l'entrée
         this.build();
     }
 
@@ -75,7 +76,7 @@ export class ExoSystemWorld {
 
             const mesh = makeSphere(cfg.size, cfg.color, cfg.emissive, 32);
             mesh.userData = { type: 'planet', name: cfg.name, label: cfg.name.toUpperCase(), systemId: sys.id };
-            if (cfg.visualType) applyExoTexture(mesh, cfg, pi);
+            if (cfg.visualType) this.pendingTextures.push({ mesh, cfg, index: pi });
             tiltGroup.add(mesh);
 
             let atmosphere = null;
@@ -133,7 +134,17 @@ export class ExoSystemWorld {
         this.selectedPlanet = planetName ?? null;
     }
 
+    /** Génère la texture d'une planète en attente, la sélectionnée en priorité. */
+    applyNextTexture() {
+        if (!this.pendingTextures.length) return;
+        let i = this.pendingTextures.findIndex((t) => t.cfg.name === this.selectedPlanet);
+        if (i < 0) i = 0;
+        const [{ mesh, cfg, index }] = this.pendingTextures.splice(i, 1);
+        applyExoTexture(mesh, cfg, index);
+    }
+
     update({ now, deltaFrames, damp }) {
+        this.applyNextTexture();
         this.star.rotation.y += 0.0016 * deltaFrames;
         this.star.material.uniforms.uTime.value = now;
         this.planets.forEach((p) => {
