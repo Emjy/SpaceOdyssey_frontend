@@ -6,6 +6,9 @@ import { primeBoilingMesh } from '../geometry/boiling';
 import { makePlanetRings } from '../materials/planetLayers';
 import { getCompressedPlanetRadius, getCompressedPlanetSpeed, getOrbitalInclination } from '../scale/compressedScale';
 import { disposeObject3D } from '../utils/dispose';
+import { PLANET_TEXTURES } from '../materials/textureManifest';
+import { defaultLoadTexture, applyBump, makeCloudLayer, HD_MIN_TEXTURE_SIZE } from '../materials/planetSurface';
+import { withNightLights } from '../materials/nightSide';
 import {
     makePickProxy, makeHoverSprite, makeHabitableZone, advanceOrbit, fadeForSelection, applySurfaceTexture,
 } from './planetParts';
@@ -29,6 +32,11 @@ export class SolarSystemWorld {
         this.showHabitableZone = true;
         this.selection = { planet: null, moon: null, asteroid: null };
         this.source = { planets: undefined, asteroids: undefined };
+        this.hdState = {}; // nom → 'loading' | 'done' | 'failed' (remis à zéro à chaque construction)
+    }
+
+    loadTexture(url, onLoad, onError, opts) {
+        (this.ctx.loadTexture ?? defaultLoadTexture)(url, onLoad, onError, opts);
     }
 
     /** (Re)construit le système si la liste de planètes ou d'astéroïdes a changé. */
@@ -77,6 +85,7 @@ export class SolarSystemWorld {
 
             const mesh = makeSphere(cfg.size, cfg.color, cfg.emissive, 48);
             mesh.userData = { type: 'planet', name: cfg.name, systemId: 'solar' };
+            if (PLANET_TEXTURES[cfg.name]?.extras?.night) withNightLights(mesh.material);
             tiltGroup.add(mesh);
             const proxy = makePickProxy(cfg.size, { type: 'planet', name: cfg.name, systemId: 'solar' });
             tiltGroup.add(proxy);
@@ -94,7 +103,9 @@ export class SolarSystemWorld {
         });
 
         this.buildAsteroids(planets, asteroids);
+        this.hdState = {};
         this.loadTextures(generation);
+        if (this.selection.planet) this.upgradeToHd(this.selection.planet);
     }
 
     buildAsteroids(planets, asteroids) {
@@ -125,20 +136,21 @@ export class SolarSystemWorld {
     }
 
     loadTextures(generation) {
-        const loader = new THREE.TextureLoader();
         const current = () => generation === this.generation && this.root;
 
         Object.keys(this.planets).forEach((name) => {
-            loader.load(`/textures/planets/${name}.jpg`, (tex) => {
-                tex.colorSpace = THREE.SRGBColorSpace;
+            const set = PLANET_TEXTURES[name];
+            if (!set) return;
+            this.loadTexture(set.base, (tex) => {
                 const planet = current() && this.planets[name];
                 if (!planet) { tex.dispose(); return; }
+                if (this.hdState[name] === 'done') { tex.dispose(); return; } // la 4K est déjà là
                 applySurfaceTexture(planet.mesh.material, tex);
+                applyBump(planet.mesh.material, tex, set.bump);
             });
         });
 
-        loader.load('/textures/stars/soleil.jpg', (tex) => {
-            tex.colorSpace = THREE.SRGBColorSpace;
+        this.loadTexture('/textures/stars/soleil.jpg', (tex) => {
             if (!current()) { tex.dispose(); return; }
             const mat = this.sun.material;
             mat.map = tex;
@@ -151,8 +163,7 @@ export class SolarSystemWorld {
 
         PLANET_DATA.forEach((cfg) => {
             if (!cfg.rings?.texturePath) return;
-            loader.load(cfg.rings.texturePath, (tex) => {
-                tex.colorSpace = THREE.SRGBColorSpace;
+            this.loadTexture(cfg.rings.texturePath, (tex) => {
                 const ring = current() && this.planets[cfg.name]?.ring;
                 if (!ring) { tex.dispose(); return; }
                 ring.material.map = tex;
@@ -185,6 +196,55 @@ export class SolarSystemWorld {
     /** @param {{ planet?: string|null, moon?: string|null, asteroid?: string|null }} selection */
     setSelection(selection = {}) {
         this.selection = { planet: null, moon: null, asteroid: null, ...selection };
+        if (this.selection.planet) this.upgradeToHd(this.selection.planet);
+    }
+
+    /** Cartes 4K (et cartes de la Terre) chargées une seule fois, à la première sélection. */
+    upgradeToHd(name) {
+        const set = PLANET_TEXTURES[name];
+        if (!this.root || !set?.hd || this.hdState[name]) return;
+        if ((this.ctx.maxTextureSize ?? HD_MIN_TEXTURE_SIZE) < HD_MIN_TEXTURE_SIZE) return;
+        this.hdState[name] = 'loading';
+        const generation = this.generation;
+        const target = () => generation === this.generation && this.root && this.planets[name];
+        const onArrive = (apply) => (tex) => {
+            const planet = target();
+            if (!planet) { tex.dispose(); return; }
+            apply(planet, planet.mesh.material, tex);
+        };
+        const onError = () => { if (generation === this.generation) this.hdState[name] = 'failed'; };
+
+        this.loadTexture(set.hd, onArrive((planet, mat, tex) => {
+            const old = mat.map;
+            applySurfaceTexture(mat, tex);
+            if (mat.bumpMap) applyBump(mat, tex, set.bump);
+            if (old && old !== tex) old.dispose();
+            this.hdState[name] = 'done';
+        }), onError);
+
+        const extras = set.extras;
+        if (!extras) return;
+        this.loadTexture(extras.night, onArrive((planet, mat, tex) => {
+            mat.emissiveMap = tex;
+            mat.emissive.set(0xffffff);
+            mat.emissiveIntensity = 1.2;
+            mat.needsUpdate = true;
+        }));
+        this.loadTexture(extras.specular, onArrive((planet, mat, tex) => {
+            mat.specularMap = tex;
+            mat.specular.set(0x666666);
+            mat.shininess = 25;
+            mat.needsUpdate = true;
+        }), undefined, { color: false });
+        this.loadTexture(extras.normal, onArrive((planet, mat, tex) => {
+            mat.normalMap = tex;
+            mat.normalScale.set(0.8, 0.8);
+            mat.needsUpdate = true;
+        }), undefined, { color: false });
+        this.loadTexture(extras.clouds, onArrive((planet, mat, tex) => {
+            planet.clouds = makeCloudLayer(planet.mesh.geometry.parameters.radius, tex);
+            planet.mesh.parent.add(planet.clouds);
+        }), undefined, { color: false });
     }
 
     /** Planète la plus proche de la caméra, distance mesurée à sa surface. */
@@ -208,6 +268,10 @@ export class SolarSystemWorld {
             advanceOrbit(p, deltaFrames);
             p.mesh.rotation.y += 0.004 * cfg.rotDir * deltaFrames;
             fadeForSelection(p, sel, damp);
+            if (p.clouds) {
+                p.clouds.rotation.y += 0.0055 * cfg.rotDir * deltaFrames;
+                p.clouds.material.opacity = p.clouds.userData.baseOpacity * p.mesh.material.opacity;
+            }
         });
 
         this.asteroids.forEach((a) => {

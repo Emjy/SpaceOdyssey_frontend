@@ -16,6 +16,7 @@ import { GalaxyWorld } from './worlds/GalaxyWorld';
 import { SolarSystemWorld } from './worlds/SolarSystemWorld';
 import { ExoSystemWorld } from './worlds/ExoSystemWorld';
 import { MoonSystem } from './worlds/MoonSystem';
+import { defaultLoadTexture, HD_MIN_TEXTURE_SIZE } from './materials/planetSurface';
 import { makeStarLights, animateStar, ambientForDistance } from './worlds/starLight';
 import { applySelectionFocus, focusMoon, getMinDistance } from './camera/focus';
 import { disposeObject3D } from './utils/dispose';
@@ -41,7 +42,7 @@ export class SpaceEngine {
      * @param {{ rendererFactory?: Function, scheduler?: object, now?: () => number }} [options]
      *   injectables pour les tests.
      */
-    constructor(container, { rendererFactory = createRenderer, scheduler, now = clockNow } = {}) {
+    constructor(container, { rendererFactory = createRenderer, scheduler, now = clockNow, loadTexture = defaultLoadTexture } = {}) {
         this.container = container;
         this.now = now;
         this.emitter = new Emitter();
@@ -79,6 +80,8 @@ export class SpaceEngine {
             camera: this.camera,
             sharedTextures: this.sharedTextures,
             onSunTexture: (tex) => this.galaxy.setSunTexture(tex),
+            loadTexture,
+            maxTextureSize: this.renderer.capabilities?.maxTextureSize ?? HD_MIN_TEXTURE_SIZE,
         };
         this.galaxy = new GalaxyWorld(this.ctx).build();
         this.exo = null;
