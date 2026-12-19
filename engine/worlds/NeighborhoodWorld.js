@@ -13,6 +13,8 @@ const LABEL_REFRESH_FRAMES = 12;
  *
  * Entrée : { id, name, position, hasPlanets, systemId, distanceLy, spect, absmag }.
  */
+const SUN_STAR = { id: 'hyg:0', name: 'Soleil', x: 0, y: 0, z: 0, absmag: 4.85, bv: 0.66, spect: 'G2V' };
+
 export class NeighborhoodWorld {
     /** @param {{ scene: THREE.Scene, sharedTextures: { starSprite: THREE.Texture, selectionRing: THREE.Texture } }} ctx */
     constructor(ctx) {
@@ -45,7 +47,9 @@ export class NeighborhoodWorld {
     }
 
     rebuildEntries() {
-        const entries = this.stars.map((s) => ({
+        // Le Soleil existe même si le catalogue HYG n'a pas pu être chargé.
+        const stars = this.stars.some((s) => s.id === 'hyg:0') ? this.stars : [SUN_STAR, ...this.stars];
+        const entries = stars.map((s) => ({
             id: s.id,
             name: s.name,
             position: new THREE.Vector3(s.x, s.y, s.z),

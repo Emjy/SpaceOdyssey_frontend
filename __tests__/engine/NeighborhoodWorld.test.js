@@ -42,6 +42,16 @@ describe('NeighborhoodWorld', () => {
         expect(world.getStar('hyg:1').distanceLy).toBeCloseTo(8.6, 6);
     });
 
+    test('sans catalogue HYG (échec du chargement), le Soleil et les systèmes NASA sont là', () => {
+        const { world } = makeWorld();
+        world.setData({ systems: [epsEri] });
+        expect(world.getStar('hyg:0')).toMatchObject({ name: 'Soleil', systemId: 'solar', hasPlanets: true, distanceLy: 0 });
+        expect(world.getStar('exo_eps')).toMatchObject({ systemId: 'exo_eps', hasPlanets: true });
+        expect(world.getEntries()).toHaveLength(2);
+        world.setData({ stars: STARS });
+        expect(world.getEntries().filter((e) => e.id === 'hyg:0')).toHaveLength(1);
+    });
+
     test('un système NASA apparié par HD ne crée pas de doublon', () => {
         const { world } = makeWorld();
         world.setData({ stars: STARS, systems: [epsEri] });
