@@ -37,6 +37,7 @@ export function makeCloudLayer(radius, texture) {
         })
     );
     mesh.userData = { baseOpacity: 0.9 };
+    mesh.renderOrder = 1; // après la surface (même centre : le tri par distance ne suffit pas)
     mesh.raycast = () => {};
     return mesh;
 }
@@ -85,6 +86,7 @@ export function makeAtmosphereHalo(radius, { color, intensity }) {
             depthWrite: false,
         })
     );
+    mesh.renderOrder = 2; // après la surface et les nuages
     mesh.raycast = () => {};
     return mesh;
 }

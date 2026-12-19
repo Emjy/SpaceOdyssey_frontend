@@ -164,7 +164,41 @@
 - [ ] **Step 4: Run** `npm test` — Expected: tout vert. Mesure : génération d'une texture < 60 ms (`console.time` jetable dans un test local, non committé).
 - [ ] **Step 5: Commit** `feat(moteur): exoplanètes en bruit fractal sans couture`.
 
-### Task 8: Crédit, vérification finale, documentation
+### Task 8: Océans vivants (demande utilisateur du 2026-12-19)
+
+**Files:**
+- Create: `engine/materials/oceanGlint.js`
+- Modify: `engine/worlds/SolarSystemWorld.js`
+- Test: `__tests__/engine/oceanGlint.test.js`
+
+**Interfaces:**
+- Consumes: carte spéculaire de la Terre (Task 3, blanc = océan).
+- Produces: `withOceanGlint(material: THREE.MeshPhongMaterial, uniforms): material` (patch `onBeforeCompile` composable avec `withNightLights`) ; `makeOceanUniforms(): { uTime, uWaveScale, uWaveStrength }` ; `oceanFresnel(cosTheta: number): number` (référence JS, Schlick avec F0 = 0.02).
+
+- [ ] **Step 1: Write the failing tests** : `oceanFresnel(1)` ≈ 0.02, `oceanFresnel(0)` = 1, décroissante ; le patch injecte une perturbation de normale masquée par `specularMap` (le code contient `specularStrength` et `uWaveScale`), un terme de Fresnel qui éclaircit le limbe des océans, et compose un `onBeforeCompile` existant (la clé contient `night-lights` et `ocean-glint`) ; `uTime` avance dans `update`.
+- [ ] **Step 2: Run** `npx jest __tests__/engine/oceanGlint.test.js` — Expected: FAIL.
+- [ ] **Step 3: Implement** : bruit de vagues procédural en GLSL (somme de 3 octaves de sinus/bruit sur la position objet, animé lentement par `uTime`) qui perturbe la normale **seulement sur l'eau** ; brillance abaissée (reflet large et fragmenté) ; Fresnel de Schlick ajouté à la lumière spéculaire et une légère teinte de ciel au limbe des océans. Appliqué à la Terre quand la carte spéculaire arrive.
+- [ ] **Step 4: Run** `npm test` — Expected: tout vert ; capture visuelle de la Terre avec le Soleil de biais : reflet visible et fragmenté.
+- [ ] **Step 5: Commit** `feat(moteur): reflet du soleil et vagues sur les océans`.
+
+### Task 9: Vraies formes de Phobos et Deimos (demande utilisateur du 2026-12-19)
+
+**Files:**
+- Create: `scripts/data/build-shapes.py`, `engine/geometry/shapeModel.js`, `public/models/{phobos,deimos}.bin`, `public/textures/moons/{phobos,deimos}.jpg` (remplacés)
+- Modify: `engine/worlds/MoonSystem.js`, `engine/config.js` (`SHAPE_MODELS`), `public/textures/CREDITS.md`
+- Test: `__tests__/engine/shapeModel.test.js`
+
+**Interfaces:**
+- Produces: format `.bin` = en-tête `Uint32[2]` (nombre de sommets, nombre d'indices), puis `Float32[3n]` positions (km, repère du corps), `Float32[2n]` UV, `Uint16|Uint32` indices (Uint16 si n < 65536) ; `parseShapeModel(buffer: ArrayBuffer): THREE.BufferGeometry` (normales calculées, `boundingSphere`) ; `SHAPE_MODELS = { phobos: '/models/phobos.bin', deimos: '/models/deimos.bin' }`.
+- Sources (NASA NAIF, données publiques) : `https://naif.jpl.nasa.gov/pub/naif/MEX/kernels/dsk/PHOBOS_K137_DLR_V01.OBJ` (DLR, Mars Express) et `DEIMOS_K005_THO_V02.OBJ` (Thomas, Viking). Textures : NASA 3D Resources (`Images and Textures/Mars - Phobos`, `Mars - Deimos`).
+
+- [ ] **Step 1: Write the failing tests** : `parseShapeModel` d'un tétraèdre écrit dans un buffer → 4 sommets, 12 indices, UV présentes, normales calculées ; indices Uint32 quand n ≥ 65536 ; `MoonSystem` : pour `phobos`, la géométrie vient du chargeur de modèle injecté (`ctx.loadShape(url, onLoad, onError)`), mise à l'échelle pour que le rayon moyen égale le rayon affiché ; échec → la forme procédurale actuelle reste ; le modèle n'est chargé qu'une fois (cache partagé).
+- [ ] **Step 2: Run** `npx jest __tests__/engine/shapeModel.test.js` — Expected: FAIL.
+- [ ] **Step 3: Implement** le script (Python, `fast-simplification` depuis PyPI pour réduire Phobos à ~12 000 triangles ; Deimos gardé tel quel ; UV planétocentriques longitude/latitude avec duplication des sommets sur la couture), puis `parseShapeModel` et le branchement dans `MoonSystem`.
+- [ ] **Step 4: Run** `npm test` — Expected: tout vert ; fichiers `.bin` < 400 Ko chacun ; capture visuelle de Phobos (cratère Stickney visible).
+- [ ] **Step 5: Commit** `feat(moteur): formes réelles de Phobos et Deimos (modèles NAIF)`.
+
+### Task 10: Crédit, vérification finale, documentation
 
 **Files:**
 - Modify: `components/HomePage.js` (+ son module CSS), `ARCHITECTURE.md`

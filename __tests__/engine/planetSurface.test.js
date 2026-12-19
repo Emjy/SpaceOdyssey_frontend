@@ -81,6 +81,9 @@ describe('surfaces du système solaire', () => {
         world.update(frame);
         expect(earth.clouds.rotation.y - c0).toBeGreaterThan(earth.mesh.rotation.y - s0);
         expect(world.getInteractiveObjects()).not.toContain(earth.clouds);
+        // dessinés après la planète (sinon la surface transparente les recouvre)
+        expect(earth.clouds.renderOrder).toBeGreaterThan(earth.mesh.renderOrder);
+        expect(earth.halo.renderOrder).toBeGreaterThan(earth.clouds.renderOrder);
     });
 
     test('maxTextureSize < 4096 : aucune requête 4K', () => {
