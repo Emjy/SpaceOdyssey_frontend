@@ -94,6 +94,31 @@ describe('ExoSystemWorld', () => {
     });
 });
 
+describe('textures partagées', () => {
+    test('texture du Soleil : gardée par la galaxie à la reconstruction du système solaire, libérée quand elle est remplacée', () => {
+        const calls = [];
+        const loadTexture = (url, onLoad) => calls.push({ url, onLoad });
+        const resolveSun = () => {
+            const call = calls.filter((c) => c.url.endsWith('soleil.jpg')).pop();
+            const tex = new THREE.Texture();
+            tex.dispose = jest.fn();
+            call.onLoad(tex);
+            return tex;
+        };
+        const engine = new SpaceEngine(document.createElement('div'), { rendererFactory: fakeRendererFactory(), scheduler: fakeScheduler(), now: () => 0, loadTexture });
+        engine.setData({ planets: [] });
+        const first = resolveSun();
+        expect(engine.galaxy.sun.material.map).toBe(first);
+        engine.setData({ planets: [{ id: 'mars' }] }); // reconstruction
+        expect(first.dispose).not.toHaveBeenCalled();
+        const second = resolveSun();
+        expect(engine.galaxy.sun.material.map).toBe(second);
+        expect(first.dispose).toHaveBeenCalled();
+        engine.dispose();
+        expect(second.dispose).toHaveBeenCalled();
+    });
+});
+
 describe('MoonSystem', () => {
     const lune = { id: 'lune', meanRadius: 1737, semimajorAxis: 384400, sideralOrbit: 27.3 };
 

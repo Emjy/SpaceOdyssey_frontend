@@ -20,6 +20,7 @@ export function createRenderer(container) {
 
     const dispose = () => {
         renderer.dispose();
+        renderer.forceContextLoss?.(); // rend le contexte WebGL tout de suite (les navigateurs en limitent le nombre)
         if (container.contains(renderer.domElement)) container.removeChild(renderer.domElement);
     };
 

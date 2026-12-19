@@ -125,4 +125,33 @@ describe('SpaceEngine', () => {
         engine.emitter.emit('overlay', 1);
         expect(fn).toHaveBeenCalledTimes(1);
     });
+
+    test('le conteneur est observé (ResizeObserver) : son redimensionnement ajuste la caméra ; dispose déconnecte', () => {
+        const observers = [];
+        global.ResizeObserver = class { constructor(cb) { this.cb = cb; this.observe = jest.fn(); this.disconnect = jest.fn(); observers.push(this); } };
+        const { engine, container } = makeEngine();
+        expect(observers).toHaveLength(1);
+        expect(observers[0].observe).toHaveBeenCalledWith(container);
+        const resize = jest.spyOn(engine, 'resize');
+        observers[0].cb([]);
+        expect(resize).toHaveBeenCalled();
+        engine.dispose();
+        expect(observers[0].disconnect).toHaveBeenCalled();
+        delete global.ResizeObserver;
+    });
+
+    test('un système exo déjà affiché dont les données changent (même id) est reconstruit', () => {
+        const { engine } = makeEngine();
+        const [sys] = makeSystems(1);
+        engine.setData({ starSystems: [sys] });
+        engine.setView({ system: sys.id });
+        const first = engine.exo;
+        expect(first.system).toBe(sys);
+        const updated = { ...sys, planets: [{ name: 'b', id: 'b' }] };
+        engine.setData({ starSystems: [updated] });
+        expect(engine.exo).not.toBe(first);
+        expect(engine.exo.system).toBe(updated);
+        engine.setData({ starSystems: [updated] }); // même référence : rien
+        engine.dispose();
+    });
 });

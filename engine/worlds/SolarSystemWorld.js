@@ -174,6 +174,7 @@ export class SolarSystemWorld {
 
         this.loadTexture('/textures/stars/soleil.jpg', (tex) => {
             if (!current()) { tex.dispose(); return; }
+            tex.userData.shared = true; // aussi portée par le Soleil de la galaxie, qui la libère
             const mat = this.sun.material;
             mat.map = tex;
             mat.emissiveMap = tex;
