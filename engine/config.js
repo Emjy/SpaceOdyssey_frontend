@@ -81,6 +81,10 @@ export const SUN_BOIL_SPEED = 0.00115;
 
 export const SUN_PULSE_SPEED = 0.00062;
 
+// Modèles de forme réels (NASA NAIF : Phobos DLR/Mars Express, Deimos Thomas/Viking).
+// En attendant le chargement, ou en cas d'échec, la forme procédurale ci-dessous s'applique.
+export const SHAPE_MODELS = { phobos: '/models/phobos.bin', deimos: '/models/deimos.bin' };
+
 export const IRREGULAR_MOON_SHAPES = {
     phobos: { seed: 1.73, amplitude: 0.22 },
     deimos: { seed: 4.21, amplitude: 0.14 },

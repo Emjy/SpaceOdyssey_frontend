@@ -43,3 +43,12 @@ https://planetarymaps.usgs.gov/mosaic/ — mosaïques globales réduites en 2048
 | `planets/pluton.jpg` | Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit |
 
 Les autres lunes (`moons/*.jpg` en 640×320) proviennent des fichiers d'origine du dépôt.
+
+## Phobos et Deimos
+
+- Formes (`public/models/phobos.bin`, `deimos.bin`, préparées par `scripts/data/build-shapes.py`) :
+  NASA NAIF, noyaux DSK de Mars Express (https://naif.jpl.nasa.gov/pub/naif/MEX/kernels/dsk/) —
+  `PHOBOS_K137_DLR_V01` (DLR, imagerie HRSC de Mars Express, simplifié à 12 000 triangles) et
+  `DEIMOS_K005_THO_V02` (P. Thomas, imagerie Viking).
+- Textures (`moons/phobos.jpg`, `moons/deimos.jpg`) : NASA 3D Resources
+  (https://github.com/nasa/NASA-3D-Resources, « Images and Textures »).

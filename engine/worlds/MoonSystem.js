@@ -12,6 +12,9 @@ import {
     defaultLoadTexture, applyBump, makeAtmosphereHalo, updateHalo, HD_MIN_TEXTURE_SIZE,
 } from '../materials/planetSurface';
 
+import { SHAPE_MODELS } from '../config';
+import { defaultLoadShape } from '../geometry/shapeModel';
+
 const MOON_ATMOSPHERES = { titan: { color: '#e0a050', intensity: 0.9 } };
 
 const finiteValues = (values) => values.filter((v) => Number.isFinite(v) && v > 0);
@@ -28,6 +31,7 @@ export class MoonSystem {
         this.entries = [];
         this.textureCache = {}; // id → texture photo (2K puis 4K), conservée entre deux reconstructions
         this.hdState = {};      // id → 'loading' | 'done' | 'failed'
+        this.shapes = {};       // id → géométrie réelle partagée, ou 'loading' / 'failed'
     }
 
     loadTexture(url, onLoad, onError) {
@@ -77,6 +81,7 @@ export class MoonSystem {
             const mesh = makeMoonMesh(moon.id, moon, size, color, emissive, 24);
             mesh.userData = { ...mesh.userData, type: 'moon', name: moon.id, parentName: hostBody.id };
             this.applyTexture(moon.id, mesh);
+            this.applyShape(moon.id, mesh);
             orbitGroup.add(mesh);
             const atmosphere = MOON_ATMOSPHERES[moon.id];
             const halo = atmosphere ? makeAtmosphereHalo(size, atmosphere) : null;
@@ -110,6 +115,33 @@ export class MoonSystem {
             if (entry) this.applyCached(entry.mesh, tex);
             if (old && old !== tex) old.dispose();
         }, () => { this.hdState[id] = 'failed'; });
+    }
+
+    /** Forme réelle (Phobos, Deimos) : géométrie partagée, mise à l'échelle du rayon affiché. */
+    applyShape(id, mesh) {
+        const url = SHAPE_MODELS[id];
+        if (!url) return;
+        const shape = this.shapes[id];
+        if (shape?.isBufferGeometry) { this.useShape(mesh, shape); return; }
+        if (shape) return; // en cours ou en échec : forme procédurale
+        this.shapes[id] = 'loading';
+        (this.ctx.loadShape ?? defaultLoadShape)(url, (geo) => {
+            if (this.disposed) { geo.dispose(); return; }
+            geo.userData.shared = true;
+            this.shapes[id] = geo;
+            const entry = this.getMoonEntry(id);
+            if (entry) this.useShape(entry.mesh, geo);
+        }, () => { this.shapes[id] = 'failed'; });
+    }
+
+    useShape(mesh, geo) {
+        if (mesh.geometry === geo) return;
+        const displayed = mesh.userData.baseRadius ?? mesh.userData.renderRadius;
+        mesh.userData.baseRadius = displayed;
+        if (!mesh.geometry.userData.shared) mesh.geometry.dispose();
+        mesh.geometry = geo;
+        mesh.scale.setScalar(displayed / geo.userData.meanRadius);
+        mesh.userData.renderRadius = geo.boundingSphere.radius * mesh.scale.x;
     }
 
     applyCached(mesh, tex) {
@@ -151,7 +183,8 @@ export class MoonSystem {
     clear() {
         this.entries.forEach((m) => {
             m.orbitGroup.removeFromParent();
-            m.mesh.geometry.dispose(); m.mesh.material.dispose();
+            if (!m.mesh.geometry.userData.shared) m.mesh.geometry.dispose();
+            m.mesh.material.dispose();
             if (m.halo) { m.halo.geometry.dispose(); m.halo.material.dispose(); }
             m.arc.geometry.dispose(); m.arc.material.dispose();
         });
@@ -163,5 +196,7 @@ export class MoonSystem {
         this.disposed = true;
         Object.values(this.textureCache).forEach((tex) => tex.dispose());
         this.textureCache = {};
+        Object.values(this.shapes).forEach((geo) => geo?.isBufferGeometry && geo.dispose());
+        this.shapes = {};
     }
 }
