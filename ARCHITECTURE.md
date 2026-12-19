@@ -100,6 +100,21 @@ priorité aux systèmes à planètes puis aux noms propres. Un clic lance `StarT
 (durée 1,2 à 4 s selon la distance) ; à l'arrivée, `select` `{ type: 'neighborhood-star', id, systemId }`
 fait entrer dans le système s'il a des planètes, sinon affiche la fiche d'arrivée.
 
+### Textures photoréalistes
+
+- **Sources et licences** : Solar System Scope (CC BY 4.0) pour les planètes, NASA (Terre nuit/nuages/spéculaire/normale, Lune), USGS Astrogeology pour les lunes, NAIF (kernels DSK MEX) pour les formes de Phobos et Deimos. Le détail est dans `public/textures/CREDITS.md` ; le crédit s'affiche dans le système solaire (`TEXTURE_CREDIT`).
+- **Génération hors ligne** : `scripts/data/build-textures.py <cache>` télécharge, réduit et nomme les images ; `scripts/data/build-shapes.py` convertit les modèles OBJ en binaire (`public/models/*.bin`, format lu par `engine/geometry/shapeModel.js`). Les sorties sont versionnées, le site ne dépend d'aucun service tiers.
+- **Manifeste** (`engine/materials/textureManifest.js`) : par planète `base` (2K), `hd` (4K), `bump`, `extras` (Terre), `ringHd` (Saturne).
+- **2K → 4K** : `SolarSystemWorld.upgradeToHd` à la première sélection, une seule fois, si `ctx.maxTextureSize ≥ 4096` ; l'ancienne texture est libérée, un échec garde la 2K. Même logique pour la Lune dans `MoonSystem`. `ctx.loadTexture` et le chargeur de formes sont injectables (tests).
+- **Shaders** (via `onBeforeCompile`, clés de cache composées) :
+  - `nightSide.js` : lumières nocturnes masquées côté jour ;
+  - `planetSurface.js` : couche de nuages, halo atmosphérique de Fresnel (`PLANET_DATA.atmosphere`) ;
+  - `ringShadows.js` : ombre de l'anneau sur Saturne et de Saturne sur l'anneau ;
+  - `oceanGlint.js` : vagues en bruit 3D et reflet de Fresnel, masqués par la carte spéculaire ;
+  - l'éclairage ambiant dépend de la distance au Soleil (`starLight.ambientForDistance`).
+- **Exoplanètes** : `exoPlanetTexture.js` échantillonne un bruit fBm 3D (`engine/utils/noise.js`) sur la sphère, donc sans couture ni pincement aux pôles ; une texture par image, la planète sélectionnée d'abord.
+- **Phobos et Deimos** : modèles de forme réels (`SHAPE_MODELS`), mis à l'échelle par leur rayon moyen ; en cas d'échec, la forme procédurale reste.
+
 ### Contrat des mondes
 
 Chaque monde reçoit `ctx = { scene, camera, sharedTextures }` et expose
@@ -116,7 +131,7 @@ Chaque monde reçoit `ctx = { scene, camera, sharedTextures }` et expose
   (48 FPS en galaxie, 36 en système), s'arrête quand l'onglet est caché et quand la scène est
   masquée (`paused` : catalogue ou galaxie externe en plein écran).
 - Au démontage, toute la scène est libérée (géométries, matériaux, textures).
-- Textures : JPEG progressifs (≤ 2048 px). Les images Wikipédia des galaxies sont limitées à 1600 px.
+- Textures : JPEG progressifs, 2K au chargement ; le 4K ne se charge qu'à la sélection (voir « Textures photoréalistes »). Les images Wikipédia des galaxies sont limitées à 1600 px.
 
 ## Tests et vérifications
 
