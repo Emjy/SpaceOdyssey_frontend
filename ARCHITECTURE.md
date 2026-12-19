@@ -81,6 +81,7 @@ engine.setView({ system, galaxyKey, externalGalaxy, selection: { planet, moon, a
 engine.travelTo(entryId); engine.cancelTravel();     // vol dans le voisinage (false hors mode)
 engine.getNeighborhoodStar(id);                      // fiche simple d'une étoile du voisinage
 engine.on('travel', (t) => …);                       // { id, name, progress, traveledLy, totalLy } puis null
+engine.on('neighborhoodEntries', (entries) => …);    // [{ id, name, aliases }] pour la recherche par nom
 engine.setMoons({ hostPlanet, moons, count });       // appliqué à l'image suivante
 engine.resetView(); engine.topView(); engine.sideView(); engine.focusStar();
 engine.on('select', ({ type, id, systemId, parentId }) => …);   // renvoie un désabonnement
@@ -95,7 +96,9 @@ engine.dispose();                                    // libère tout, retire le 
 `NeighborhoodWorld` dessine les étoiles HYG en un seul `THREE.Points` (taille fixe à l'écran,
 couleur B-V modulée par la magnitude absolue) et un anneau pour chaque étoile ayant des planètes.
 Les systèmes NASA sont rattachés à une étoile HYG par HD, puis HIP, puis à la plus proche
-(≤ 0,5 al) ; sinon ils forment leur propre entrée. Étiquettes : 18 au plus, devant la caméra,
+(≤ 0,5 al) ; sinon (ou si l'étoile est déjà prise par un autre système) ils forment leur propre
+entrée. Le nom NASA d'un système rattaché devient un alias de l'étoile : la recherche ne propose
+qu'une suggestion par étoile. Étiquettes : 18 au plus, devant la caméra,
 priorité aux systèmes à planètes puis aux noms propres. Un clic lance `StarTravel`
 (durée 1,2 à 4 s selon la distance) ; à l'arrivée, `select` `{ type: 'neighborhood-star', id, systemId }`
 fait entrer dans le système s'il a des planètes, sinon affiche la fiche d'arrivée.
@@ -105,7 +108,7 @@ fait entrer dans le système s'il a des planètes, sinon affiche la fiche d'arri
 - **Sources et licences** : Solar System Scope (CC BY 4.0) pour les planètes, NASA (Terre nuit/nuages/spéculaire/normale, Lune), USGS Astrogeology pour les lunes, NAIF (kernels DSK MEX) pour les formes de Phobos et Deimos. Le détail est dans `public/textures/CREDITS.md` ; le crédit s'affiche dans le système solaire (`TEXTURE_CREDIT`).
 - **Génération hors ligne** : `scripts/data/build-textures.py <cache>` télécharge, réduit et nomme les images ; `scripts/data/build-shapes.py` convertit les modèles OBJ en binaire (`public/models/*.bin`, format lu par `engine/geometry/shapeModel.js`). Les sorties sont versionnées, le site ne dépend d'aucun service tiers.
 - **Manifeste** (`engine/materials/textureManifest.js`) : par planète `base` (2K), `hd` (4K), `bump`, `extras` (Terre), `ringHd` (Saturne).
-- **2K → 4K** : `SolarSystemWorld.upgradeToHd` à la première sélection, une seule fois, si `ctx.maxTextureSize ≥ 4096` ; l'ancienne texture est libérée, un échec garde la 2K. Même logique pour la Lune dans `MoonSystem`. `ctx.loadTexture` et le chargeur de formes sont injectables (tests).
+- **2K → 4K** : `SolarSystemWorld.upgradeToHd` à la sélection, si `ctx.maxTextureSize ≥ 4096` ; l'ancienne texture est libérée, un échec garde la 2K (pas de nouvel essai avant reconstruction). Au plus 2 planètes restent en 4K (`MAX_HD_PLANETS`) : la plus ancienne repasse en 2K, sa 4K est libérée ; les cartes de la Terre (nuit, nuages…) restent. Même logique pour la Lune dans `MoonSystem`. `ctx.loadTexture` et le chargeur de formes sont injectables (tests).
 - **Shaders** (via `onBeforeCompile`, clés de cache composées) :
   - `nightSide.js` : lumières nocturnes masquées côté jour ;
   - `planetSurface.js` : couche de nuages, halo atmosphérique de Fresnel (`PLANET_DATA.atmosphere`) ;
@@ -113,7 +116,7 @@ fait entrer dans le système s'il a des planètes, sinon affiche la fiche d'arri
   - `oceanGlint.js` : vagues en bruit 3D et reflet de Fresnel, masqués par la carte spéculaire ;
   - l'éclairage ambiant dépend de la distance au Soleil (`starLight.ambientForDistance`).
 - **Exoplanètes** : `exoPlanetTexture.js` échantillonne un bruit fBm 3D (`engine/utils/noise.js`) sur la sphère, donc sans couture ni pincement aux pôles ; une texture par image, la planète sélectionnée d'abord.
-- **Phobos et Deimos** : modèles de forme réels (`SHAPE_MODELS`), mis à l'échelle par leur rayon moyen ; en cas d'échec, la forme procédurale reste.
+- **Phobos et Deimos** : modèles de forme réels (`SHAPE_MODELS`), mis à l'échelle par leur rayon moyen ; en cas d'échec, la forme procédurale reste. Dans le catalogue, vignettes PNG rendues depuis ces modèles (`SHAPE_THUMBS`, `scripts/data/render-shape-thumbs.mjs`).
 
 ### Contrat des mondes
 
