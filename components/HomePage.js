@@ -48,6 +48,7 @@ export default function HomePage() {
         allExtraSystems,
 
         focusMilkyWay,
+        focusNeighborhood,
         focusAndromeda,
         focusCatalogGalaxy,
         patchGalaxyInfos,
@@ -147,6 +148,7 @@ export default function HomePage() {
                     moons={moons}
                     nbMoons={nbMoons}
                     focusStarSystem={focusStarSystem}
+                    focusNeighborhood={focusNeighborhood}
                     focusPlanet={focusPlanet}
                     focusAsteroid={focusAsteroid}
                     focusMoon={focusMoon}
@@ -210,6 +212,7 @@ export default function HomePage() {
                 focusSagittarusA={focusSagittarusA}
                 focusOnSolarSystem={focusOnSolarSystem}
                 focusStarSystem={focusStarSystem}
+                focusNeighborhood={focusNeighborhood}
                 focusPlanet={focusPlanet}
                 focusAsteroid={focusAsteroid}
                 focusMoon={focusMoon}

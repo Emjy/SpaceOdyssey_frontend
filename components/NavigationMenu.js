@@ -111,6 +111,7 @@ const NavigationMenu = memo(({
     focusSagittarusA,
     focusOnSolarSystem,
     focusStarSystem,
+    focusNeighborhood,
     focusPlanet,
     focusAsteroid,
     focusMoon,
@@ -203,10 +204,19 @@ const NavigationMenu = memo(({
         if (isMilkyWayGalaxyActive) return 'Étoiles';
         if (isGalaxyOverviewSelection(selectedMilkyWay)) return 'Étoile';
         if (selectedMilkyWay === 'Solar System') return 'Soleil';
+        if (selectedMilkyWay === 'Neighborhood') return 'Voisinage solaire';
         return selectedMilkyWay; // hostname de l'exoétoile
     }, [selectedMilkyWay, isMilkyWayGalaxyActive]);
 
     const starItems = useMemo(() => [
+        ...(focusNeighborhood ? [{
+            id: 'neighborhood',
+            label: 'Voisinage solaire',
+            active: selectedMilkyWay === 'Neighborhood',
+            dot: '#7fd4ff',
+            meta: '100 al',
+            onClick: focusNeighborhood,
+        }] : []),
         {
             id: 'solar',
             label: 'Soleil',
@@ -224,7 +234,7 @@ const NavigationMenu = memo(({
             meta: `${sys.planets.length}p`,
             onClick: () => focusStarSystem(sys.id),
         })),
-    ], [exoplanetSystems, loadingExo, selectedMilkyWay, focusStarSystem]);
+    ], [exoplanetSystems, loadingExo, selectedMilkyWay, focusStarSystem, focusNeighborhood]);
 
     // ── Niveau 3 : Planète / corps ───────────────────────────────────────────
 

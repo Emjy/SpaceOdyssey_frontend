@@ -10,6 +10,8 @@ import { PointerInput } from './input/PointerInput';
 import { createSceneInteraction } from './input/sceneInteraction';
 import { makeStarSpriteTexture, makeSelectionRingTexture } from './materials/sprites';
 import { makeStarfield } from './geometry/starfield';
+import { NeighborhoodWorld } from './worlds/NeighborhoodWorld';
+import { StarTravel } from './camera/StarTravel';
 import { GalaxyWorld } from './worlds/GalaxyWorld';
 import { SolarSystemWorld } from './worlds/SolarSystemWorld';
 import { ExoSystemWorld } from './worlds/ExoSystemWorld';
@@ -20,6 +22,8 @@ import { disposeObject3D } from './utils/dispose';
 import { isTestMode, now as clockNow } from '../lib/testMode';
 
 const EMPTY_SELECTION = { planet: null, moon: null, asteroid: null };
+/** Distance de vue (al) à l'arrivée d'un vol dans le voisinage. */
+const TRAVEL_VIEW_DISTANCE_LY = 3;
 
 /**
  * Moteur 3D de Space Odyssey, sans React ni appel réseau.
@@ -39,6 +43,7 @@ export class SpaceEngine {
      */
     constructor(container, { rendererFactory = createRenderer, scheduler, now = clockNow } = {}) {
         this.container = container;
+        this.now = now;
         this.emitter = new Emitter();
         this.view = { system: null, galaxyKey: null, selection: EMPTY_SELECTION, externalGalaxy: null, showHabitableZone: true, paused: false };
         this.data = { planets: [], asteroids: [], starSystems: [], galaxies: [] };
@@ -82,13 +87,16 @@ export class SpaceEngine {
         this.scene.add(ambient, starLight);
         this.solar = new SolarSystemWorld(this.ctx);
         this.moons = new MoonSystem();
+        this.neighborhood = new NeighborhoodWorld(this.ctx);
+        this.travel = new StarTravel();
+        this.travelOffset = new THREE.Vector3();
 
         this.loop = new RenderLoop({
             onFrame: (frame) => this.renderFrame(frame),
             ...(scheduler ? { scheduler } : {}),
             now,
             idleFps: GALAXY_IDLE_FPS,
-            isActive: () => this.input.isDown || this.transition.active,
+            isActive: () => this.input.isDown || this.transition.active || this.travel.active,
         });
         this.interaction = createSceneInteraction(this);
         this.input = new PointerInput(container, { camera: this.camera, ...this.interaction });
@@ -132,11 +140,14 @@ export class SpaceEngine {
         const starSystemsChanged = changed('starSystems');
         const galaxiesChanged = changed('galaxies');
         const bodiesChanged = changed('planets') || changed('asteroids');
+        const neighborhoodChanged = changed('neighborhood');
         this.data = { ...this.data, ...data };
         if (starSystemsChanged && data.starSystems) {
             this.galaxy.addStarMarkers(data.starSystems);
+            this.neighborhood.setData({ systems: data.starSystems });
             this.syncExoSystem();
         }
+        if (neighborhoodChanged) this.neighborhood.setData({ stars: data.neighborhood?.stars ?? [] });
         if (galaxiesChanged) this.applyGalaxySelection();
         if (bodiesChanged) {
             this.solar.setData({ planets: this.data.planets, asteroids: this.data.asteroids });
@@ -176,7 +187,10 @@ export class SpaceEngine {
 
         if (next.externalGalaxy !== prev.externalGalaxy && next.externalGalaxy) this.rig.preset('external-galaxy');
         if (next.externalGalaxy !== prev.externalGalaxy || next.galaxyKey !== prev.galaxyKey) this.applyGalaxySelection();
-        if (next.system !== prev.system) this.syncExoSystem();
+        if (next.system !== prev.system) {
+            if (prev.system === 'neighborhood') this.cancelTravel();
+            this.syncExoSystem();
+        }
         if ('paused' in view) this.loop.setPaused(!!next.paused);
         if (next.showHabitableZone !== prev.showHabitableZone) {
             this.solar.setShowHabitableZone(next.showHabitableZone);
@@ -189,7 +203,7 @@ export class SpaceEngine {
         if (next.selection.moon !== prev.selection.moon) this.moonsDirty = true;
 
         if (galaxyModeChanged || next.system !== prev.system) this.applyModeCamera();
-        this.loop.setIdleFps(this.isGalaxyMode() ? GALAXY_IDLE_FPS : SOLAR_SYSTEM_IDLE_FPS);
+        this.loop.setIdleFps(this.isGalaxyMode() || this.isNeighborhoodMode() ? GALAXY_IDLE_FPS : SOLAR_SYSTEM_IDLE_FPS);
         this.loop.boost(); // 60 FPS pendant les mouvements de caméra qui suivent un changement de vue
     }
 
@@ -220,6 +234,38 @@ export class SpaceEngine {
         return this.view.system == null;
     }
 
+    isNeighborhoodMode() {
+        return this.view.system === 'neighborhood';
+    }
+
+    /**
+     * Vol vers une étoile du voisinage (clic ou recherche). Renvoie false hors du voisinage
+     * ou pour une étoile inconnue. En plein vol, le nouveau vol part de la position courante.
+     */
+    travelTo(entryId) {
+        if (!this.isNeighborhoodMode()) return false;
+        const entry = this.neighborhood.getStar(entryId);
+        if (!entry) return false;
+        const from = this.travel.active ? this.travel.position.clone() : this.controls.target.clone();
+        this.travelOffset.subVectors(this.camera.position, this.controls.target);
+        this.travel.start(from, entry, this.now());
+        this.emitter.emit('tooltip', null);
+        this.loop.boost();
+        return true;
+    }
+
+    /** Fiche d'une étoile du voisinage (copie simple, sans objet Three.js). */
+    getNeighborhoodStar(id) {
+        const e = this.neighborhood.getStar(id);
+        return e && { id: e.id, name: e.name, spect: e.spect, distanceLy: e.distanceLy, hasPlanets: e.hasPlanets, systemId: e.systemId };
+    }
+
+    cancelTravel() {
+        if (!this.travel.active) return;
+        this.travel.cancel();
+        this.emitter.emit('travel', null);
+    }
+
     applyGalaxySelection() {
         this.galaxy.setSelection({
             selectedMilkyWay: this.view.galaxyKey,
@@ -235,6 +281,12 @@ export class SpaceEngine {
             this.transition.cancel();
             this.setOverlay(0);
             this.rig.preset('galaxy');
+            return;
+        }
+        if (this.isNeighborhoodMode()) {
+            this.transition.cancel();
+            this.setOverlay(0);
+            this.rig.preset('neighborhood');
             return;
         }
         if (this.transition.awaitingSystem) {
@@ -290,6 +342,7 @@ export class SpaceEngine {
     /** Objets cliquables du mode courant. */
     getInteractiveObjects() {
         if (this.isGalaxyMode()) return this.galaxy.getInteractiveObjects();
+        if (this.isNeighborhoodMode()) return this.neighborhood.getInteractiveObjects();
         if (this.exo) return this.exo.getInteractiveObjects();
         if (this.view.system === 'solar') return [...this.solar.getInteractiveObjects(), ...this.moons.getInteractiveObjects()];
         return [];
@@ -299,12 +352,16 @@ export class SpaceEngine {
         this.flushMoons();
         const galaxyMode = this.isGalaxyMode();
         this.galaxy.setVisible(galaxyMode);
+        const neighborhoodMode = this.isNeighborhoodMode();
         this.solar.setVisible(!galaxyMode && this.view.system === 'solar');
         this.exo?.setVisible(!galaxyMode);
+        this.neighborhood.setVisible(neighborhoodMode);
 
         if (galaxyMode) {
             this.galaxy.update(frame);
             this.updateGalaxyCamera(frame);
+        } else if (neighborhoodMode) {
+            this.updateNeighborhood(frame);
         } else if (this.transition.phase === 'solar-arrival') {
             const { overlay, arrived } = this.transition.update(frame);
             this.setOverlay(overlay);
@@ -331,6 +388,29 @@ export class SpaceEngine {
         const { overlay, done } = this.transition.update(frame);
         this.setOverlay(overlay);
         if (done) this.emitter.emit('select', { type: 'galaxy-star', id: done, systemId: done });
+    }
+
+    /** Voisinage : vol en cours (la cible se déplace, la caméra se rapproche), sinon orbite libre. */
+    updateNeighborhood(frame) {
+        this.controls.enabled = true;
+        this.controls.enableRotate = true;
+        this.controls.enablePan = false;
+        const step = this.travel.update(frame.now);
+        if (step) {
+            const len = THREE.MathUtils.lerp(this.travelOffset.length(), TRAVEL_VIEW_DISTANCE_LY, step.progress);
+            this.controls.target.copy(step.position);
+            this.camera.position.copy(step.position).add(this.travelOffset.clone().setLength(len));
+            if (step.done) {
+                this.rig.holdDistance();
+                this.emitter.emit('travel', null);
+                this.emitter.emit('select', { type: 'neighborhood-star', id: step.target.id, systemId: step.target.systemId });
+            } else {
+                this.emitter.emit('travel', { id: step.target.id, name: step.target.name, progress: step.progress, traveledLy: step.traveledLy, totalLy: step.totalLy });
+            }
+        } else {
+            this.rig.update(frame, { minDist: 0.3, free: true });
+        }
+        this.neighborhood.update(frame, this.camera);
     }
 
     updateSystems(frame) {
@@ -398,6 +478,7 @@ export class SpaceEngine {
         this.exo = null;
         this.solar.dispose();
         this.galaxy.dispose();
+        this.neighborhood.dispose();
         disposeObject3D(this.scene);
         this.scene.clear();
         this.sharedTextures.selectionRing.dispose();

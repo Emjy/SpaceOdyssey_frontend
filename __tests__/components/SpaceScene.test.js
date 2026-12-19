@@ -16,11 +16,17 @@ jest.mock('../../engine/SpaceEngine', () => ({
             topView: jest.fn(),
             sideView: jest.fn(),
             focusStar: jest.fn(),
+            travelTo: jest.fn(() => true),
+            getNeighborhoodStar: jest.fn((id) => ({ id, name: 'Sirius', spect: 'A1V', distanceLy: 8.6 })),
             dispose: jest.fn(() => { engine.disposed = true; }),
         };
         instances.push(engine);
         return engine;
     }),
+}));
+jest.mock('../../hooks/useNeighborhoodData', () => ({
+    __esModule: true,
+    default: jest.fn(() => ({ stars: [], status: 'ready' })),
 }));
 jest.mock('../../lib/solarApi', () => ({
     fetchBody: jest.fn(() => Promise.resolve(null)),
@@ -37,6 +43,7 @@ const baseProps = {
     focusMoon: jest.fn(),
     focusAsteroid: jest.fn(),
     focusStarSystem: jest.fn(),
+    focusNeighborhood: jest.fn(),
 };
 
 beforeEach(() => { instances.length = 0; jest.clearAllMocks(); });
@@ -80,6 +87,24 @@ describe('SpaceScene', () => {
         expect(baseProps.focusStarSystem).toHaveBeenCalledWith('HOST-1');
         act(() => engine.listeners.select({ type: 'moon', id: 'lune', parentId: 'terre' }));
         expect(baseProps.focusMoon).toHaveBeenCalledWith('lune', 'terre');
+    });
+
+    test('clic sur le Soleil dans la galaxie → voisinage ; arrivée sur une étoile à planètes → son système', () => {
+        render(<SpaceScene {...baseProps} />);
+        const engine = instances.at(-1);
+        act(() => engine.listeners.select({ type: 'galaxy-star', id: 'solar', systemId: 'solar' }));
+        expect(baseProps.focusNeighborhood).toHaveBeenCalled();
+        expect(baseProps.focusStarSystem).not.toHaveBeenCalled();
+        act(() => engine.listeners.select({ type: 'neighborhood-star', id: 'hyg:9', systemId: 'exo_x' }));
+        expect(baseProps.focusStarSystem).toHaveBeenCalledWith('exo_x');
+    });
+
+    test('voisinage : le mode est transmis et le panneau s’affiche à l’arrivée', () => {
+        const { container } = render(<SpaceScene {...baseProps} selectedMilkyWay="Neighborhood" />);
+        const engine = instances.at(-1);
+        expect(engine.setView).toHaveBeenLastCalledWith(expect.objectContaining({ system: 'neighborhood' }));
+        act(() => engine.listeners.select({ type: 'neighborhood-star', id: 'hyg:1', systemId: null }));
+        expect(container.textContent).toContain('8,6 al du Soleil');
     });
 
     test('overlay et infobulle passent par le DOM, sans re-render', () => {

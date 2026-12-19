@@ -36,4 +36,5 @@ export const SCENARIOS = [
     { name: '09-vue-dessus', frames: 120, run: async (p) => { await p.getByText('Vue orbitale', { exact: true }).click(); await setting(p, 'Vue du dessus'); } },
     { name: '10-vue-cote', frames: 120, run: (p) => setting(p, 'Vue de face') },
     { name: '11-reset', frames: 120, run: (p) => p.keyboard.press('r') },
+    { name: '12-voisinage', frames: 120, run: (p) => pick(p, 'Soleil', 'Voisinage solaire') },
 ];

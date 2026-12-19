@@ -3,6 +3,13 @@
  * clic (sélection ou plongée vers une étoile), zoom et rotation de la galaxie.
  * @param {import('../SpaceEngine').SpaceEngine} engine
  */
+const formatLy = (ly) => ly.toLocaleString('fr-FR', { maximumFractionDigits: ly < 10 ? 2 : 1 });
+
+/** Infobulle d'une étoile du voisinage : « Sirius · 8,6 al ». */
+export function neighborhoodLabel(entry) {
+    return entry.distanceLy === 0 ? entry.name : `${entry.name} · ${formatLy(entry.distanceLy)} al`;
+}
+
 export function createSceneInteraction(engine) {
     let hoveredRing = null;
 
@@ -33,6 +40,12 @@ export function createSceneInteraction(engine) {
                 return;
             }
             const data = hit.object.userData;
+            if (engine.isNeighborhoodMode()) {
+                hideRing();
+                const entry = engine.travel.active ? null : engine.neighborhood.pick(hit);
+                tooltip(entry ? { text: neighborhoodLabel(entry), ...pos } : null);
+                return;
+            }
             if (engine.isGalaxyMode()) {
                 hideRing();
                 if (data.type === 'galaxy-star') tooltip({ text: data.label ?? '', ...pos });
@@ -43,10 +56,13 @@ export function createSceneInteraction(engine) {
             showRing(data.type === 'planet' ? engine.findPlanetEntry(data.name)?.hoverSprite : null);
         },
 
-        onClick(data) {
+        onClick(data, hit) {
             if (engine.transition.active) return;
             const { type, name, systemId, parentName } = data;
-            if (type === 'galaxy-star') {
+            if (type === 'neighborhood') {
+                const entry = engine.neighborhood.pick(hit);
+                if (entry) engine.travelTo(entry.id);
+            } else if (type === 'galaxy-star') {
                 const marker = engine.galaxy.getStarMarker(systemId) ?? engine.galaxy.getStarMarker('solar');
                 if (engine.transition.startApproach(marker, systemId)) {
                     tooltip(null);
@@ -66,6 +82,10 @@ export function createSceneInteraction(engine) {
         onZoom(ndcX, ndcY, sign) {
             engine.loop.boost();
             if (engine.isGalaxyMode() || engine.view.externalGalaxy) return; // pas de zoom en vue galaxie (comme l'original)
+            if (engine.isNeighborhoodMode()) {
+                if (!engine.travel.active) engine.rig.zoomAt(ndcX, ndcY, sign, { mode: 'neighborhood', free: true });
+                return;
+            }
             const { planet, moon, asteroid } = engine.view.selection;
             engine.rig.zoomAt(ndcX, ndcY, sign, { minDist: engine.getMinDistance(), free: !planet && !moon && !asteroid });
         },

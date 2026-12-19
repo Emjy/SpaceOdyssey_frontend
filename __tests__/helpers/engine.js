@@ -36,8 +36,8 @@ export function makeSystems(count) {
         milkyWayKey: `host-${i}`,
         starColor: '#ffcc88',
         starEmissive: '#ff9944',
-        galaxyArmIndex: i % 4,
-        galaxyOrbitRadius: 20 + (i % 60),
+        distanceLy: 1000 + i * 10,
+        galactic: { x: Math.cos(i) * (1000 + i * 10), y: 0, z: Math.sin(i) * (1000 + i * 10) },
         planets: [],
     }));
 }
