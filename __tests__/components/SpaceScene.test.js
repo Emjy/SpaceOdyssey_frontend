@@ -1,5 +1,5 @@
 import React, { StrictMode } from 'react';
-import { render, act } from '@testing-library/react';
+import { render, act, screen } from '@testing-library/react';
 
 const instances = [];
 jest.mock('../../engine/SpaceEngine', () => ({
@@ -57,6 +57,14 @@ describe('SpaceScene', () => {
         instances.filter((e) => e !== alive[0]).forEach((e) => expect(e.dispose).toHaveBeenCalled());
         unmount();
         expect(alive[0].dispose).toHaveBeenCalled();
+    });
+
+    test('crédit des textures affiché dans le système solaire seulement', () => {
+        const credit = 'Textures : Solar System Scope (CC BY 4.0), NASA / USGS';
+        const { rerender } = render(<SpaceScene {...baseProps} />);
+        expect(screen.getByText(credit)).toBeInTheDocument();
+        rerender(<SpaceScene {...baseProps} selectedMilkyWay={null} />);
+        expect(screen.queryByText(credit)).toBeNull();
     });
 
     test('les données et la vue sont transmises au moteur', () => {
