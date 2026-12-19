@@ -11,6 +11,7 @@ import {
     defaultLoadTexture, applyBump, makeCloudLayer, makeAtmosphereHalo, updateHalo, HD_MIN_TEXTURE_SIZE,
 } from '../materials/planetSurface';
 import { withNightLights } from '../materials/nightSide';
+import { withOceanGlint, makeOceanUniforms, OCEAN_SHININESS, OCEAN_SPECULAR } from '../materials/oceanGlint';
 import { makeShadowUniforms, patchRingShadow, patchPlanetShadow } from '../materials/ringShadows';
 import {
     makePickProxy, makeHoverSprite, makeHabitableZone, advanceOrbit, fadeForSelection, applySurfaceTexture,
@@ -257,9 +258,10 @@ export class SolarSystemWorld {
         }));
         this.loadTexture(extras.specular, onArrive((planet, mat, tex) => {
             mat.specularMap = tex;
-            mat.specular.set(0x666666);
-            mat.shininess = 25;
-            mat.needsUpdate = true;
+            mat.specular.copy(OCEAN_SPECULAR);
+            mat.shininess = OCEAN_SHININESS; // reflet large, fragmenté par les vagues
+            planet.ocean = makeOceanUniforms();
+            withOceanGlint(mat, planet.ocean);
         }), undefined, { color: false });
         this.loadTexture(extras.normal, onArrive((planet, mat, tex) => {
             mat.normalMap = tex;
@@ -299,6 +301,7 @@ export class SolarSystemWorld {
                 p.halo.material.uniforms.uOpacity.value = p.mesh.material.opacity;
             }
             if (p.shadow) this.updateShadow(p, sunPos);
+            if (p.ocean) p.ocean.uTime.value += 0.01 * deltaFrames;
             if (p.clouds) {
                 p.clouds.rotation.y += 0.0055 * cfg.rotDir * deltaFrames;
                 p.clouds.material.opacity = p.clouds.userData.baseOpacity * p.mesh.material.opacity;
