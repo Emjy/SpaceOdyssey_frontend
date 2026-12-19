@@ -125,4 +125,47 @@ describe('SpaceEngine', () => {
         engine.emitter.emit('overlay', 1);
         expect(fn).toHaveBeenCalledTimes(1);
     });
+
+    test('le conteneur est observé (ResizeObserver) : son redimensionnement ajuste la caméra ; dispose déconnecte', () => {
+        const observers = [];
+        global.ResizeObserver = class { constructor(cb) { this.cb = cb; this.observe = jest.fn(); this.disconnect = jest.fn(); observers.push(this); } };
+        const { engine, container } = makeEngine();
+        expect(observers).toHaveLength(1);
+        expect(observers[0].observe).toHaveBeenCalledWith(container);
+        const resize = jest.spyOn(engine, 'resize');
+        observers[0].cb([]);
+        expect(resize).toHaveBeenCalled();
+        engine.dispose();
+        expect(observers[0].disconnect).toHaveBeenCalled();
+        delete global.ResizeObserver;
+    });
+
+    test('un système exo déjà affiché dont les données changent (même id) est reconstruit', () => {
+        const { engine } = makeEngine();
+        const [sys] = makeSystems(1);
+        engine.setData({ starSystems: [sys] });
+        engine.setView({ system: sys.id });
+        const first = engine.exo;
+        expect(first.system).toBe(sys);
+        const updated = { ...sys, planets: [{ name: 'b', id: 'b' }] };
+        engine.setData({ starSystems: [updated] });
+        expect(engine.exo).not.toBe(first);
+        expect(engine.exo.system).toBe(updated);
+        engine.setData({ starSystems: [updated] }); // même référence : rien
+        engine.dispose();
+    });
+    test('voisinage : entrées de recherche émises, une par étoile (système apparié = alias)', () => {
+        const { engine } = makeEngine();
+        const lists = [];
+        engine.on('neighborhoodEntries', (entries) => lists.push(entries));
+        const sirius = { ...makeSystems(1)[0], id: 'exo_sirius', name: 'Sirius A', hd: '48915', distanceLy: 8.6, galactic: { x: 8.6, y: 0, z: 0 } };
+        engine.setData({ neighborhood: { stars: [...NEIGHBORS.slice(0, 1), { ...NEIGHBORS[1], hd: '48915' }] } });
+        engine.setData({ starSystems: [sirius] });
+        const last = lists.at(-1);
+        expect(last).toEqual([
+            { id: 'hyg:0', name: 'Soleil', aliases: [] },
+            { id: 'hyg:1', name: 'Sirius', aliases: ['Sirius A'] },
+        ]);
+        engine.dispose();
+    });
 });

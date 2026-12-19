@@ -715,3 +715,13 @@
 .favBtnActive {
     color: #ffd050;
 }
+
+/* Vignette d'une lune irrégulière (PNG détouré du vrai modèle de forme) : ni disque, ni reflet */
+.shapeThumb {
+    flex-shrink: 0;
+    position: relative;
+    filter: drop-shadow(0 8px 18px rgba(0,0,0,0.38));
+    transition: width 720ms ease-out, height 720ms ease-out;
+}
+
+.shapeThumb img { display: block; width: 100%; height: 100%; object-fit: contain; }

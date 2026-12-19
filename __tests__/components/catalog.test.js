@@ -9,8 +9,8 @@ jest.mock('../../lib/solarApi', () => ({
     getMoonStubsFromPlanet: jest.fn(() => []),
 }));
 
-// eslint-disable-next-line import/first
 import CatalogView from '../../components/catalog/CatalogView';
+import BodyVisual from '../../components/catalog/BodyVisual';
 
 describe('échelles du catalogue (valeurs figées avant le découpage)', () => {
     test('getNiceScaleKm arrondit à 1, 2 ou 5 × 10^n', () => {
@@ -49,5 +49,25 @@ describe('CatalogView', () => {
         );
         expect(screen.getByText('Étoiles')).toBeInTheDocument();
         expect(screen.getAllByText('Kepler-90').length).toBeGreaterThan(0);
+    });
+});
+
+describe('lunes irrégulières du catalogue', () => {
+    test('Phobos et Deimos : vignette du vrai modèle de forme, sans disque ni étirement', () => {
+        for (const id of ['phobos', 'deimos']) {
+            const { container, unmount } = render(<BodyVisual body={{ id, englishName: id, meanRadius: 11, dimension: '27×22×18' }} kind="moon" size={80} />);
+            const img = container.querySelector(`img[src="/textures/moons/shape/${id}.png"]`);
+            expect(img).not.toBeNull();
+            expect(img.style.display).not.toBe('none');
+            expect(container.firstChild.style.transform).toBe('');
+            expect(container.querySelector('[class*="sphereSurface"]')).toBeNull();
+            unmount();
+        }
+    });
+
+    test('une lune sphérique garde le disque texturé', () => {
+        const { container } = render(<BodyVisual body={{ id: 'lune', englishName: 'Moon', meanRadius: 1737 }} kind="moon" size={80} />);
+        expect(container.querySelector('img[src*="/shape/"]')).toBeNull();
+        expect(container.querySelector('[class*="sphereSurface"]')).not.toBeNull();
     });
 });

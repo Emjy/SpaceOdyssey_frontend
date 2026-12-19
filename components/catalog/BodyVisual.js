@@ -160,6 +160,16 @@ export default function BodyVisual({ body, kind = 'planet', size = 64, className
     React.useEffect(() => { setTextureOk(true); }, [visual.texture]);
     const useTexture = !!visual.texture && textureOk;
     const hasRings = !!visual.ringData;
+
+    // Lunes irrégulières : vignette rendue depuis le vrai modèle de forme
+    if (visual.shapeImage) {
+        return (
+            <div className={[styles.shapeThumb, className].filter(Boolean).join(' ')} style={{ width: size, height: size }}>
+                <img src={visual.shapeImage} alt="" aria-hidden="true" width={size} height={size} />
+            </div>
+        );
+    }
+
     const moonStretch = kind === 'moon' ? getMoonStretch(body) : null;
     const shapeStyle = moonStretch ? {
         transform: `scale(${moonStretch.x}, ${moonStretch.y})`,

@@ -52,3 +52,5 @@ Les autres lunes (`moons/*.jpg` en 640×320) proviennent des fichiers d'origine 
   `DEIMOS_K005_THO_V02` (P. Thomas, imagerie Viking).
 - Textures (`moons/phobos.jpg`, `moons/deimos.jpg`) : NASA 3D Resources
   (https://github.com/nasa/NASA-3D-Resources, « Images and Textures »).
+- Vignettes du catalogue (`moons/shape/phobos.png`, `deimos.png`) : rendues hors ligne à partir des
+  formes et textures ci-dessus par `scripts/data/render-shape-thumbs.mjs`.

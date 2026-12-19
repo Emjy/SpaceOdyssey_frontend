@@ -1,5 +1,5 @@
 import React, { StrictMode } from 'react';
-import { render, act, screen } from '@testing-library/react';
+import { render, act, screen, fireEvent } from '@testing-library/react';
 
 const instances = [];
 jest.mock('../../engine/SpaceEngine', () => ({
@@ -24,16 +24,16 @@ jest.mock('../../engine/SpaceEngine', () => ({
         return engine;
     }),
 }));
+const mockNeighborhood = { stars: [], status: 'ready' }; // stable, comme le résultat mémorisé du vrai hook
 jest.mock('../../hooks/useNeighborhoodData', () => ({
     __esModule: true,
-    default: jest.fn(() => ({ stars: [], status: 'ready' })),
+    default: jest.fn(() => mockNeighborhood),
 }));
 jest.mock('../../lib/solarApi', () => ({
     fetchBody: jest.fn(() => Promise.resolve(null)),
     getMoonStubsFromPlanet: jest.fn(() => []),
 }));
 
-// eslint-disable-next-line import/first
 import SpaceScene from '../../components/SpaceScene';
 
 const baseProps = {
@@ -127,5 +127,29 @@ describe('SpaceScene', () => {
         expect(container.querySelector('[data-role="overlay"]').style.opacity).toBe('0.5');
         act(() => engine.listeners.tooltip(null));
         expect(tooltip.style.opacity).toBe('0');
+    });
+
+    test('voisinage : la recherche utilise les entrées du moteur (une étoile appariée = une suggestion)', () => {
+        render(<SpaceScene {...baseProps} selectedMilkyWay="Neighborhood" />);
+        const engine = instances.at(-1);
+        act(() => engine.listeners.neighborhoodEntries([
+            { id: 'hyg:2', name: 'ε Eridani', aliases: ['eps Eri'] },
+            { id: 'hyg:3', name: 'Véga', aliases: [] },
+        ]));
+        fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'eps' } });
+        const buttons = screen.getAllByRole('button').filter((b) => b.textContent === 'ε Eridani');
+        expect(buttons).toHaveLength(1);
+        fireEvent.click(buttons[0]);
+        expect(engine.travelTo).toHaveBeenCalledWith('hyg:2');
+    });
+
+    test('sans planètes ni astéroïdes en props : un nouveau rendu ne renvoie pas de nouvelles données au moteur', () => {
+        const props = { ...baseProps };
+        delete props.planets;
+        const { rerender } = render(<SpaceScene {...props} />);
+        const engine = instances.at(-1);
+        const calls = engine.setData.mock.calls.length;
+        rerender(<SpaceScene {...props} showHZ={false} />);
+        expect(engine.setData.mock.calls.length).toBe(calls);
     });
 });

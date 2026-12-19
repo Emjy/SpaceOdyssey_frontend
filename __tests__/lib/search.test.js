@@ -22,4 +22,9 @@ describe('recherche', () => {
         expect(searchEntries(entries, '  ')).toEqual([]);
         expect(searchEntries(entries, 'e', 2)).toHaveLength(2);
     });
+    test('un alias (nom NASA d\'une étoile appariée) trouve l\'entrée, une seule fois', () => {
+        const withAlias = [{ id: 'hyg:2', name: 'ε Eridani', aliases: ['eps Eri'] }, { id: 'x', name: 'Epsilon Indi' }];
+        expect(searchEntries(withAlias, 'eps eri').map((e) => e.id)).toEqual(['hyg:2']);
+        expect(searchEntries(withAlias, 'eri').map((e) => e.id)).toEqual(['hyg:2']);
+    });
 });

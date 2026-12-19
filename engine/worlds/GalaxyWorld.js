@@ -211,6 +211,8 @@ export class GalaxyWorld {
     /** Applique la texture du Soleil (chargée par le système solaire) au marqueur galactique. */
     setSunTexture(tex) {
         const mat = this.sun.material;
+        const old = mat.map;
+        if (old && old !== tex && old.userData?.shared) old.dispose(); // remplacée après une reconstruction
         mat.map = tex;
         mat.emissiveMap = tex;
         mat.color.set(0xffffff);
@@ -310,6 +312,8 @@ export class GalaxyWorld {
         if (!this.root) return;
         this.externalRequest++;
         this.root.removeFromParent();
+        const sunMap = this.sun?.material?.map;
+        if (sunMap?.userData?.shared) sunMap.dispose();
         disposeObject3D(this.root);
         this.root = null;
         this.markers = {};

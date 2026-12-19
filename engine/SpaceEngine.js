@@ -111,6 +111,9 @@ export class SpaceEngine {
             this.loop.boost();
         };
         window.addEventListener('resize', this.onResize);
+        // Le conteneur peut changer de taille sans la fenêtre (panneau, mise en page).
+        this.resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(this.onResize);
+        this.resizeObserver?.observe(container);
         document.addEventListener('visibilitychange', this.onVisibilityChange);
         this.loop.setHidden(document.hidden);
         this.resize();
@@ -152,6 +155,7 @@ export class SpaceEngine {
             this.syncExoSystem();
         }
         if (neighborhoodChanged) this.neighborhood.setData({ stars: data.neighborhood?.stars ?? [] });
+        if (neighborhoodChanged || starSystemsChanged) this.emitter.emit('neighborhoodEntries', this.neighborhood.getSearchEntries());
         if (galaxiesChanged) this.applyGalaxySelection();
         if (bodiesChanged) {
             this.solar.setData({ planets: this.data.planets, asteroids: this.data.asteroids });
@@ -308,13 +312,12 @@ export class SpaceEngine {
     /** Un seul exo-système vivant : celui de view.system (les autres sont libérés). */
     syncExoSystem() {
         const id = this.view.system;
-        if (this.exo && this.exo.system.id === id) return;
+        const system = id && id !== 'solar' ? this.data.starSystems.find((sys) => sys.id === id) ?? null : null;
+        if (this.exo && this.exo.system === system) return; // même objet : rien n'a changé
         if (this.exo) {
             this.exo.dispose();
             this.exo = null;
         }
-        if (!id || id === 'solar') return;
-        const system = this.data.starSystems.find((sys) => sys.id === id);
         if (!system) return;
         this.exo = new ExoSystemWorld(this.ctx, system);
         this.exo.setShowHabitableZone(this.view.showHabitableZone);
@@ -482,6 +485,7 @@ export class SpaceEngine {
         this.controls.removeEventListener('change', this.onControlsInteraction);
         this.controls.dispose();
         window.removeEventListener('resize', this.onResize);
+        this.resizeObserver?.disconnect();
         document.removeEventListener('visibilitychange', this.onVisibilityChange);
         this.moons.dispose();
         this.exo?.dispose();

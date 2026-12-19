@@ -1,13 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SpaceEngine } from '../engine/SpaceEngine';
 import { EXTRA_STAR_SYSTEMS } from '../data/starSystems';
 import { useMoonBodies } from '../hooks/useMoonBodies';
 import useNeighborhoodData from '../hooks/useNeighborhoodData';
 import NeighborhoodPanel from './NeighborhoodPanel';
 import { TEXTURE_CREDIT } from '../engine/materials/textureManifest';
-import { NEIGHBORHOOD_RADIUS_LY } from '../engine/config';
 
 const CREDIT_STYLE = {
     position: 'absolute', left: 16, bottom: 10, margin: 0, fontSize: '0.7rem',
@@ -40,6 +39,10 @@ const TOOLTIP_STYLE = {
     WebkitBackdropFilter: 'blur(6px)',
 };
 
+// Valeurs par défaut stables : un `[]` littéral serait une nouvelle référence à chaque rendu
+// et relancerait la reconstruction côté moteur.
+const NO_ITEMS = Object.freeze([]);
+
 /** Valeur de selectedMilkyWay pour le niveau « voisinage solaire ». */
 export const NEIGHBORHOOD_KEY = 'Neighborhood';
 
@@ -58,10 +61,10 @@ function useNonceCommand(engineRef, nonce, command) {
  * et les événements du moteur en callbacks. Aucun Three.js ici.
  */
 export default function SpaceScene({
-    planets = [],
-    asteroids = [],
-    exoplanetSystems = [],
-    galaxies = [],
+    planets = NO_ITEMS,
+    asteroids = NO_ITEMS,
+    exoplanetSystems = NO_ITEMS,
+    galaxies = NO_ITEMS,
     infos = null,
     focusOnPlanet = false,
     resetViewNonce = 0,
@@ -69,7 +72,7 @@ export default function SpaceScene({
     selectedPlanet,
     selectedAsteroid,
     selectedMoon,
-    moons = [],
+    moons = NO_ITEMS,
     nbMoons = 0,
     focusStarSystem,
     focusNeighborhood,
@@ -90,10 +93,13 @@ export default function SpaceScene({
     const [proximityPlanet, setProximityPlanet] = useState(null);
 
     const callbacksRef = useRef({});
-    callbacksRef.current = { focusStarSystem, focusNeighborhood, focusPlanet, focusAsteroid, focusMoon };
+    useLayoutEffect(() => {
+        callbacksRef.current = { focusStarSystem, focusNeighborhood, focusPlanet, focusAsteroid, focusMoon };
+    });
     const travelRef = useRef(null);
     const [traveling, setTraveling] = useState(false);
     const [arrival, setArrival] = useState(null);
+    const [searchable, setSearchable] = useState(NO_ITEMS); // étoiles du voisinage, par nom (fournies par le moteur)
 
     const starSystems = useMemo(() => [...EXTRA_STAR_SYSTEMS, ...exoplanetSystems], [exoplanetSystems]);
     const activeSystem = selectedMilkyWay === 'Solar System'
@@ -127,6 +133,7 @@ export default function SpaceScene({
             else if (type === 'moon') cb.focusMoon?.(id, parentId);
         });
         engine.on('proximityPlanet', setProximityPlanet);
+        engine.on('neighborhoodEntries', setSearchable);
         engine.on('travel', (step) => {
             setTraveling(!!step);
             if (step && travelRef.current) {
@@ -162,11 +169,6 @@ export default function SpaceScene({
         if (neighborhood.status === 'ready') engineRef.current?.setData({ neighborhood: { stars: neighborhood.stars } });
     }, [neighborhood]);
     if (!inNeighborhood && arrival) setArrival(null); // fiche effacée en quittant le niveau (ajustement pendant le rendu)
-    // Recherche : étoiles HYG + systèmes NASA du voisinage (le moteur résout l'id d'un système apparié).
-    const searchable = useMemo(() => [
-        ...neighborhood.stars.map((s) => ({ id: s.id, name: s.name })),
-        ...starSystems.filter((s) => s.distanceLy != null && s.distanceLy <= NEIGHBORHOOD_RADIUS_LY).map((s) => ({ id: s.id, name: s.name })),
-    ], [neighborhood.stars, starSystems]);
 
     useEffect(() => {
         engineRef.current?.setView({

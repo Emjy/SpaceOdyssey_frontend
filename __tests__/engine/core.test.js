@@ -9,6 +9,7 @@ jest.mock('three', () => {
         setClearColor() {}
         setSize(w, h) { this.size = { w, h }; }
         dispose() {}
+        forceContextLoss() { this.contextLost = true; }
     }
     return { ...actual, WebGLRenderer: FakeWebGLRenderer };
 });
@@ -105,5 +106,11 @@ describe('createRenderer', () => {
         expect(resize()).toEqual({ width: 1, height: 1 });
         dispose();
         expect(container.contains(renderer.domElement)).toBe(false);
+    });
+
+    test('dispose rend le contexte WebGL au navigateur (forceContextLoss)', () => {
+        const { renderer, dispose } = createRenderer(document.createElement('div'));
+        dispose();
+        expect(renderer.contextLost).toBe(true);
     });
 });

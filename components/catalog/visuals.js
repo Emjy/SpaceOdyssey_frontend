@@ -1,3 +1,5 @@
+import { SHAPE_THUMBS } from '../../engine/config';
+
 // ── Couleurs des planètes solaires (hors API) ─────────────────────────────
 
 export const SOLAR_COLORS = {
@@ -148,6 +150,7 @@ export function getBodyVisual(body, kind) {
             texture: `${MOON_TEXTURE_BASE}/${normalized}.jpg`,
             glowColor: tone.glow,
             tintColor: tone.tint,
+            shapeImage: SHAPE_THUMBS[normalized] ?? null,
         };
     }
 
