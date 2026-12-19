@@ -87,3 +87,6 @@ export const IRREGULAR_MOON_SHAPES = {
 };
 
 // Tout est calculé en espace 3D : pas de couture UV, rendu naturel.
+
+/** Rayon du voisinage solaire, en années-lumière (1 unité de scène = 1 al dans ce niveau). */
+export const NEIGHBORHOOD_RADIUS_LY = 100;

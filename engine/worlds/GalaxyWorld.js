@@ -3,6 +3,8 @@ import { getGalaxyBySelection } from '../../data/galaxies';
 import { random } from '../../lib/testMode';
 import { GALAXY_ROTATION_SPEED, GALAXY_HALO_ROTATION_SPEED, GALAXY_SUN_ORBIT_RADIUS } from '../config';
 import { ARM_DEFINITIONS, getArmCenterPoint } from '../geometry/galaxyArms';
+import { toGalaxyMap } from '../geometry/galacticMap';
+import { NEIGHBORHOOD_RADIUS_LY } from '../config';
 import { makeSphere } from '../geometry/primitives';
 import { makeExternalGalaxyVignette, computeGalaxyPlaneSize } from '../materials/sprites';
 import {
@@ -181,8 +183,9 @@ export class GalaxyWorld {
     addStarMarkers(systems = []) {
         systems.forEach((sys) => {
             if (this.markers[sys.id]) return;
-            const arm = ARM_DEFINITIONS[sys.galaxyArmIndex] ?? ARM_DEFINITIONS[0];
-            const pt = getArmCenterPoint(arm, sys.galaxyOrbitRadius);
+            // Pas de position inventée ; les systèmes proches vivent dans le voisinage solaire.
+            if (!sys.galactic || !(sys.distanceLy > NEIGHBORHOOD_RADIUS_LY)) return;
+            const pt = toGalaxyMap(sys.galactic, { x: this.sun.position.x, z: this.sun.position.z }, { x: 0, z: 0 });
             const star = new THREE.Mesh(this.markerGeometry, new THREE.MeshPhongMaterial({
                 color: new THREE.Color(sys.starColor),
                 emissive: new THREE.Color(sys.starColor),
