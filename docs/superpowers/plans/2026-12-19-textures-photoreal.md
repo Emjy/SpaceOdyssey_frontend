@@ -35,7 +35,7 @@
 **Files:**
 - Create: `scripts/data/build-textures.py`, `engine/materials/textureManifest.js`, `public/textures/CREDITS.md`
 - Create (générés) : `public/textures/planets/hd/{mercure,venus,terre,mars,jupiter,saturne}.jpg` (4096×2048), `public/textures/planets/terre_{nuit,nuages,speculaire,normale}.jpg`, `public/textures/planets/hd/saturne_anneaux.png`, `public/textures/moons/hd/lune.jpg` (4096×2048)
-- Modify (régénérés en 2048×1024) : `public/textures/moons/{io,europe,ganymede,callisto,titan,encelade,mimas,rhea,dione,tethys,japet,triton,charon}.jpg`, `public/textures/planets/pluton.jpg`
+- Modify (régénérés en 2048×1024) : `public/textures/moons/{io,europe,ganymede,callisto,titan,encelade,rhea,dione,tethys,japet,triton,charon}.jpg`, `public/textures/planets/pluton.jpg`
 - Test: `__tests__/engine/textureManifest.test.js`
 
 **Interfaces:**
@@ -49,7 +49,7 @@
 - [ ] **Step 2: Run** `npx jest __tests__/engine/textureManifest.test.js` — Expected: FAIL (module absent).
 - [ ] **Step 3: Implement** le script `build-textures.py` (Pillow, `Image.MAX_IMAGE_PIXELS = None`, téléchargement dans un dossier de cache passé en argument, sortie JPEG qualité 85 progressif, PNG pour l'anneau) :
   - Solar System Scope `https://www.solarsystemscope.com/textures/download/` : `8k_mercury.jpg`, `4k_venus_atmosphere.jpg`, `8k_earth_daymap.jpg`, `8k_mars.jpg`, `8k_jupiter.jpg`, `8k_saturn.jpg` → hd 4096×2048 ; `8k_earth_nightmap.jpg`, `8k_earth_clouds.jpg` → 4096×2048 ; `8k_earth_specular_map.tif`, `8k_earth_normal_map.tif` → 2048×1024 ; `8k_saturn_ring_alpha.png` → largeur 4096 ; `8k_moon.jpg` → lune hd.
-  - USGS `https://planetarymaps.usgs.gov/mosaic/` (redirige vers S3) → 2048×1024 : Europa_Voyager_GalileoSSI_global_mosaic_500m, Ganymede_Voyager_GalileoSSI_global_mosaic_1km, Callisto_Voyager_GalileoSSI_global_mosaic_1km, Io_GalileoSSI-Voyager_Global_Mosaic_ClrMerge_1km, Titan_ISS_P19658_Mosaic_Global_4km, Enceladus_Cassini_mosaic_global_110m, Mimas_Cassini_mosaic_global_100m, Rhea_Cassini_mosaic_global_400m, Dione_Cassini_mosaic_global_250m, Tethys_Cassini_mosaic_global_250m, Iapetus_Cassini_mosaic_global_783m, Triton_Voyager2_ClrMosaic_GlobalFill_600m, Charon_NewHorizons_Global_Mosaic_300m_Jul2017_8bit, Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit (`.tif`). Une source qui échoue garde le fichier actuel et l'indique en sortie.
+  - USGS `https://planetarymaps.usgs.gov/mosaic/` (redirige vers S3) → 2048×1024 : Europa_Voyager_GalileoSSI_global_mosaic_500m, Ganymede_Voyager_GalileoSSI_global_mosaic_1km, Callisto_Voyager_GalileoSSI_global_mosaic_1km, Io_GalileoSSI-Voyager_Global_Mosaic_ClrMerge_1km, Titan_ISS_P19658_Mosaic_Global_4km, Enceladus_Cassini_mosaic_global_110m, Rhea_Cassini_Voyager_mosaic_global_417m, Dione_Cassini_Voyager_mosaic_global_154m, Tethys_Cassini_mosaic_global_293m, Iapetus_Cassini_Voyager_mosaic_global_783m, Triton_Voyager2_ClrMosaic_GlobalFill_600m, Charon_NewHorizons_Global_Mosaic_300m_Jul2017_8bit, Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit (`.tif`). Une source qui échoue garde le fichier actuel et l'indique en sortie.
   - Puis le manifeste (`bump` : mercure 0.02, mars 0.015, pluton 0.01, venus 0) et `CREDITS.md` (source, licence et URL par fichier).
 - [ ] **Step 4: Run** `python3 scripts/data/build-textures.py /tmp/<cache>` puis le test — Expected: PASS ; `du -sh public/textures` < 40 Mo.
 - [ ] **Step 5: Commit** `feat(textures): cartes 4K des planètes et 2K des lunes (SSS, NASA/USGS)`.
