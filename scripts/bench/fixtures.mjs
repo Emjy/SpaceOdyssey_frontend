@@ -8,8 +8,14 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 async function loadExoplanetUtils() {
     // lib/exoplanetUtils.js est en syntaxe ESM dans un paquet CommonJS : on l'importe via une copie .mjs.
-    const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'space-fixtures-')), 'exoplanetUtils.mjs');
-    fs.copyFileSync(path.join(ROOT, 'lib/exoplanetUtils.js'), tmp);
+    // Ses imports relatifs sont réécrits vers les copies .mjs voisines.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'space-fixtures-'));
+    fs.mkdirSync(path.join(dir, 'astro'));
+    fs.copyFileSync(path.join(ROOT, 'lib/astro/coordinates.js'), path.join(dir, 'astro/coordinates.mjs'));
+    const src = fs.readFileSync(path.join(ROOT, 'lib/exoplanetUtils.js'), 'utf8')
+        .replace("from './astro/coordinates'", "from './astro/coordinates.mjs'");
+    const tmp = path.join(dir, 'exoplanetUtils.mjs');
+    fs.writeFileSync(tmp, src);
     return import(pathToFileURL(tmp).href);
 }
 
@@ -29,6 +35,8 @@ export async function writeFixtures(outDir) {
                 pl_bmasse: 1 + rnd() * 300, pl_orbper: 2 + rnd() * 400, pl_orbsmax: 0.02 + i * 0.1 + rnd() * 0.05,
                 pl_eqt: 150 + rnd() * 1500, st_teff: teff, st_rad: 0.3 + rnd(), st_mass: 0.3 + rnd(),
                 st_lum: -1 + rnd(), st_spectype: 'G2V', sy_dist: 10 + rnd() * 500, st_age: 4, st_rotp: 20,
+                // Position céleste dérivée de l'indice (ne consomme pas rnd : les autres valeurs restent stables).
+                ra: (h * 137.508) % 360, dec: Math.asin(((h * 0.618034) % 1) * 2 - 1) * 180 / Math.PI,
             });
         }
     }
