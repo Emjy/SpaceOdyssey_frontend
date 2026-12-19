@@ -7,7 +7,9 @@ import { makePlanetRings } from '../materials/planetLayers';
 import { getCompressedPlanetRadius, getCompressedPlanetSpeed, getOrbitalInclination } from '../scale/compressedScale';
 import { disposeObject3D } from '../utils/dispose';
 import { PLANET_TEXTURES } from '../materials/textureManifest';
-import { defaultLoadTexture, applyBump, makeCloudLayer, HD_MIN_TEXTURE_SIZE } from '../materials/planetSurface';
+import {
+    defaultLoadTexture, applyBump, makeCloudLayer, makeAtmosphereHalo, updateHalo, HD_MIN_TEXTURE_SIZE,
+} from '../materials/planetSurface';
 import { withNightLights } from '../materials/nightSide';
 import {
     makePickProxy, makeHoverSprite, makeHabitableZone, advanceOrbit, fadeForSelection, applySurfaceTexture,
@@ -91,6 +93,8 @@ export class SolarSystemWorld {
             tiltGroup.add(proxy);
             const hoverSprite = makeHoverSprite(sharedTextures.selectionRing);
             tiltGroup.add(hoverSprite);
+            const halo = cfg.atmosphere ? makeAtmosphereHalo(cfg.size, cfg.atmosphere) : null;
+            if (halo) tiltGroup.add(halo);
             let ring = null;
             if (cfg.rings) {
                 ring = makePlanetRings(cfg.size, cfg.rings);
@@ -99,7 +103,7 @@ export class SolarSystemWorld {
 
             const angle = random() * Math.PI * 2;
             group.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
-            this.planets[cfg.name] = { orbitGroup, group, mesh, arc, ring, proxy, hoverSprite, angle, r, speed, rotDir: cfg.rotDir };
+            this.planets[cfg.name] = { orbitGroup, group, mesh, arc, ring, halo, proxy, hoverSprite, angle, r, speed, rotDir: cfg.rotDir };
         });
 
         this.buildAsteroids(planets, asteroids);
@@ -262,12 +266,17 @@ export class SolarSystemWorld {
     update({ deltaFrames, damp }) {
         if (!this.root) return;
         const { planet: sel, asteroid: selAsteroid } = this.selection;
+        const sunPos = this.sun.getWorldPosition(this.sunWorld ??= new THREE.Vector3());
         PLANET_DATA.forEach((cfg) => {
             const p = this.planets[cfg.name];
             if (!p) return;
             advanceOrbit(p, deltaFrames);
             p.mesh.rotation.y += 0.004 * cfg.rotDir * deltaFrames;
             fadeForSelection(p, sel, damp);
+            if (p.halo) {
+                updateHalo(p.halo, sunPos);
+                p.halo.material.uniforms.uOpacity.value = p.mesh.material.opacity;
+            }
             if (p.clouds) {
                 p.clouds.rotation.y += 0.0055 * cfg.rotDir * deltaFrames;
                 p.clouds.material.opacity = p.clouds.userData.baseOpacity * p.mesh.material.opacity;

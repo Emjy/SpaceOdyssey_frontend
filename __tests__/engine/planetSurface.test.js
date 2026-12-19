@@ -124,3 +124,37 @@ describe('surfaces du système solaire', () => {
         expect(loader.urls().filter((u) => u === '/textures/planets/hd/terre.jpg')).toHaveLength(2);
     });
 });
+
+describe('halo d’atmosphère', () => {
+    const { makeAtmosphereHalo, updateHalo } = require('../../engine/materials/planetSurface');
+    const EXPECTED = {
+        terre: ['#6fa8ff', 1.0], venus: ['#ffd9a0', 0.8], mars: ['#ff9a6a', 0.35], jupiter: ['#ffe0b0', 0.25],
+        saturne: ['#ffe8b0', 0.25], uranus: ['#a8f0ff', 0.35], neptune: ['#7090ff', 0.35],
+    };
+
+    test('7 planètes ont un halo à la couleur prévue, mercure et pluton non', () => {
+        const { world } = makeWorld();
+        Object.entries(EXPECTED).forEach(([name, [color, intensity]]) => {
+            const halo = world.getPlanetEntry(name).halo;
+            expect(halo.material.uniforms.uColor.value.getHexString()).toBe(color.slice(1));
+            expect(halo.material.uniforms.uIntensity.value).toBe(intensity);
+            expect(halo.material.blending).toBe(THREE.AdditiveBlending);
+            expect(halo.material.depthWrite).toBe(false);
+            expect(halo.geometry.parameters.radius).toBeCloseTo(world.getPlanetEntry(name).mesh.geometry.parameters.radius * 1.025, 6);
+            expect(world.getInteractiveObjects()).not.toContain(halo);
+        });
+        expect(world.getPlanetEntry('mercure').halo).toBeNull();
+        expect(world.getPlanetEntry('pluton').halo).toBeNull();
+    });
+
+    test('updateHalo copie la position du soleil ; update le fait suivre la sélection', () => {
+        const halo = makeAtmosphereHalo(1, { color: '#ffffff', intensity: 1 });
+        updateHalo(halo, new THREE.Vector3(1, 2, 3));
+        expect(halo.material.uniforms.uSunPosition.value.toArray()).toEqual([1, 2, 3]);
+        const { world } = makeWorld();
+        world.setSelection({ planet: 'mars' });
+        for (let i = 0; i < 200; i++) world.update(frame);
+        expect(world.getPlanetEntry('terre').halo.material.uniforms.uOpacity.value).toBeLessThan(0.05);
+        expect(world.getPlanetEntry('mars').halo.material.uniforms.uOpacity.value).toBeGreaterThan(0.95);
+    });
+});
