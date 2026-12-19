@@ -185,4 +185,19 @@ describe('ombres de Saturne', () => {
         expect(sat.shadow.uRingMap.value).toBe(ring4k);
         expect(ring2k.dispose).toHaveBeenCalled();
     });
+
+    test('un anneau 2K arrivé après le 4K est libéré, le 4K reste', () => {
+        const { world, loader } = makeWorld();
+        const sat = world.getPlanetEntry('saturne');
+        world.setSelection({ planet: 'saturne' });
+        const ring4k = loader.resolve('/textures/planets/hd/saturne_anneaux.png');
+        const ring2k = loader.resolve('/textures/planets/saturne_anneaux.png');
+        expect(sat.ring.material.map).toBe(ring4k);
+        expect(sat.shadow.uRingMap.value).toBe(ring4k);
+        expect(ring4k.dispose).not.toHaveBeenCalled();
+        expect(ring2k.dispose).toHaveBeenCalled();
+        expect(sat.shadow.uHasRingMap.value).toBe(true);
+        expect(sat.ring.material.alphaTest).toBeCloseTo(0.02, 6);
+        expect(sat.ring.userData.baseOpacity).toBeCloseTo(0.92, 6);
+    });
 });

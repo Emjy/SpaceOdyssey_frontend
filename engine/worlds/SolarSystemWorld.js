@@ -179,9 +179,13 @@ export class SolarSystemWorld {
             this.loadTexture(cfg.rings.texturePath, (tex) => {
                 const ring = current() && this.planets[cfg.name]?.ring;
                 if (!ring) { tex.dispose(); return; }
-                ring.material.map = tex;
                 const shadow = this.planets[cfg.name].shadow;
-                if (shadow) { shadow.uRingMap.value = tex; shadow.uHasRingMap.value = true; }
+                if (ring.userData.hdMap) tex.dispose(); // le 4K est déjà là
+                else {
+                    ring.material.map = tex;
+                    if (shadow) shadow.uRingMap.value = tex;
+                }
+                if (shadow) shadow.uHasRingMap.value = true;
                 if (cfg.name === 'saturne') {
                     ring.material.color.set('#fff4d0');
                     ring.material.opacity = 0.92;
@@ -242,6 +246,7 @@ export class SolarSystemWorld {
                 const ringMat = planet.ring.material;
                 const old = ringMat.map;
                 ringMat.map = tex;
+                planet.ring.userData.hdMap = true;
                 ringMat.needsUpdate = true;
                 if (planet.shadow) planet.shadow.uRingMap.value = tex;
                 if (old && old !== tex) old.dispose();
