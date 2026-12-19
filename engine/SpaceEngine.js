@@ -16,7 +16,7 @@ import { GalaxyWorld } from './worlds/GalaxyWorld';
 import { SolarSystemWorld } from './worlds/SolarSystemWorld';
 import { ExoSystemWorld } from './worlds/ExoSystemWorld';
 import { MoonSystem } from './worlds/MoonSystem';
-import { makeStarLights, animateStar } from './worlds/starLight';
+import { makeStarLights, animateStar, ambientForDistance } from './worlds/starLight';
 import { applySelectionFocus, focusMoon, getMinDistance } from './camera/focus';
 import { disposeObject3D } from './utils/dispose';
 import { isTestMode, now as clockNow } from '../lib/testMode';
@@ -84,6 +84,7 @@ export class SpaceEngine {
         this.exo = null;
         const { ambient, starLight } = makeStarLights();
         this.starLight = starLight;
+        this.ambient = ambient;
         this.scene.add(ambient, starLight);
         this.solar = new SolarSystemWorld(this.ctx);
         this.moons = new MoonSystem();
@@ -348,6 +349,11 @@ export class SpaceEngine {
         return [];
     }
 
+    /** Ambiance faible en gros plan (côté nuit), plus forte en vue d'ensemble. */
+    updateAmbient() {
+        this.ambient.intensity = ambientForDistance(this.camera.position.distanceTo(this.controls.target));
+    }
+
     renderFrame(frame) {
         this.flushMoons();
         const galaxyMode = this.isGalaxyMode();
@@ -375,6 +381,7 @@ export class SpaceEngine {
             this.updateSystems(frame);
         }
         this.controls.update();
+        this.updateAmbient();
         this.renderer.render(this.scene, this.camera);
         if (isTestMode() && window.__SPACE_TEST__) window.__SPACE_TEST__.ready = true;
     }
