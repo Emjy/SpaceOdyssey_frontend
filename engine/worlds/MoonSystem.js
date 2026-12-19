@@ -1,21 +1,19 @@
 import * as THREE from 'three';
 import { random } from '../../lib/testMode';
 import {
-    MOON_TEXTURE_BASE, MOON_VISIBLE_SIZE_FACTOR, MOON_VISIBLE_SIZE_MIN, MOON_VISIBLE_SIZE_MAX_FACTOR, SELECTED_MOON_VISIBLE_MIN,
+    MOON_VISIBLE_SIZE_FACTOR, MOON_VISIBLE_SIZE_MIN, MOON_VISIBLE_SIZE_MAX_FACTOR, SELECTED_MOON_VISIBLE_MIN,
 } from '../config';
 import { makeTrailArc } from '../geometry/primitives';
-import { getMoonColor, makeMoonMesh } from '../geometry/moonShape';
+import { buildMoonBody, fitShape, moonTextureUrl } from '../bodies/moon';
 import { getCompressedMoonRadius, getCompressedMoonSpeed, getOrbitalInclination } from '../scale/compressedScale';
 import { applySurfaceTexture } from './planetParts';
 import { MOON_HD, MOON_BUMP } from '../materials/textureManifest';
 import {
-    defaultLoadTexture, applyBump, makeAtmosphereHalo, updateHalo, HD_MIN_TEXTURE_SIZE,
+    defaultLoadTexture, applyBump, updateHalo, HD_MIN_TEXTURE_SIZE,
 } from '../materials/planetSurface';
 
 import { SHAPE_MODELS } from '../config';
 import { defaultLoadShape } from '../geometry/shapeModel';
-
-const MOON_ATMOSPHERES = { titan: { color: '#e0a050', intensity: 0.9 } };
 
 const finiteValues = (values) => values.filter((v) => Number.isFinite(v) && v > 0);
 
@@ -77,15 +75,11 @@ export class MoonSystem {
 
             const arc = makeTrailArc(radius, 0xd0d0d0, 0.3, true);
             orbitGroup.add(arc);
-            const { color, emissive } = getMoonColor(moon);
-            const mesh = makeMoonMesh(moon.id, moon, size, color, emissive, 24);
+            const { mesh, halo } = buildMoonBody(moon, size); // même construction que le catalogue
             mesh.userData = { ...mesh.userData, type: 'moon', name: moon.id, parentName: hostBody.id };
             this.applyTexture(moon.id, mesh);
             this.applyShape(moon.id, mesh);
             orbitGroup.add(mesh);
-            const atmosphere = MOON_ATMOSPHERES[moon.id];
-            const halo = atmosphere ? makeAtmosphereHalo(size, atmosphere) : null;
-            if (halo) mesh.add(halo);
 
             const angle = random() * Math.PI * 2;
             mesh.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
@@ -135,13 +129,7 @@ export class MoonSystem {
     }
 
     useShape(mesh, geo) {
-        if (mesh.geometry === geo) return;
-        const displayed = mesh.userData.baseRadius ?? mesh.userData.renderRadius;
-        mesh.userData.baseRadius = displayed;
-        if (!mesh.geometry.userData.shared) mesh.geometry.dispose();
-        mesh.geometry = geo;
-        mesh.scale.setScalar(displayed / geo.userData.meanRadius);
-        mesh.userData.renderRadius = geo.boundingSphere.radius * mesh.scale.x;
+        fitShape(mesh, geo);
     }
 
     applyCached(mesh, tex) {
@@ -153,7 +141,7 @@ export class MoonSystem {
     applyTexture(id, mesh) {
         const cached = this.textureCache[id];
         if (cached) { this.applyCached(mesh, cached); return; }
-        this.loadTexture(`${MOON_TEXTURE_BASE}/${id}.jpg`, (tex) => {
+        this.loadTexture(moonTextureUrl(id), (tex) => {
             tex.userData.shared = true; // gardée en cache après la disparition de la lune
             if (this.disposed || this.textureCache[id]) { tex.dispose(); return; }
             this.textureCache[id] = tex;

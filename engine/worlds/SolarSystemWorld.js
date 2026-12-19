@@ -3,16 +3,13 @@ import { random } from '../../lib/testMode';
 import { PLANET_DATA } from '../config';
 import { makeTrailArc, makeSphere } from '../geometry/primitives';
 import { primeBoilingMesh } from '../geometry/boiling';
-import { makePlanetRings } from '../materials/planetLayers';
 import { getCompressedPlanetRadius, getCompressedPlanetSpeed, getOrbitalInclination } from '../scale/compressedScale';
 import { disposeObject3D } from '../utils/dispose';
 import { PLANET_TEXTURES } from '../materials/textureManifest';
 import {
-    defaultLoadTexture, applyBump, makeCloudLayer, makeAtmosphereHalo, updateHalo, HD_MIN_TEXTURE_SIZE,
+    defaultLoadTexture, applyBump, HD_MIN_TEXTURE_SIZE,
 } from '../materials/planetSurface';
-import { withNightLights } from '../materials/nightSide';
-import { withOceanGlint, makeOceanUniforms, OCEAN_SHININESS, OCEAN_SPECULAR } from '../materials/oceanGlint';
-import { makeShadowUniforms, patchRingShadow, patchPlanetShadow } from '../materials/ringShadows';
+import { buildSolarPlanetBody, EARTH_EXTRAS, styleSolarRing, animateSolarBody } from '../bodies/solarPlanet';
 import {
     makePickProxy, makeHoverSprite, makeHabitableZone, advanceOrbit, fadeForSelection, applySurfaceTexture,
 } from './planetParts';
@@ -87,36 +84,18 @@ export class SolarSystemWorld {
             orbitGroup.add(arc);
             const group = new THREE.Group();
             orbitGroup.add(group);
-            const tiltGroup = new THREE.Group();
-            tiltGroup.rotation.z = THREE.MathUtils.degToRad(cfg.tilt);
+            const body = buildSolarPlanetBody(cfg); // même construction que le catalogue
+            const { tiltGroup, mesh } = body;
             group.add(tiltGroup);
-
-            const mesh = makeSphere(cfg.size, cfg.color, cfg.emissive, 48);
             mesh.userData = { type: 'planet', name: cfg.name, systemId: 'solar' };
-            if (PLANET_TEXTURES[cfg.name]?.extras?.night) withNightLights(mesh.material);
-            tiltGroup.add(mesh);
             const proxy = makePickProxy(cfg.size, { type: 'planet', name: cfg.name, systemId: 'solar' });
             tiltGroup.add(proxy);
             const hoverSprite = makeHoverSprite(sharedTextures.selectionRing);
             tiltGroup.add(hoverSprite);
-            const halo = cfg.atmosphere ? makeAtmosphereHalo(cfg.size, cfg.atmosphere) : null;
-            if (halo) tiltGroup.add(halo);
-            let ring = null;
-            if (cfg.rings) {
-                ring = makePlanetRings(cfg.size, cfg.rings);
-                tiltGroup.add(ring);
-            }
-
-            let shadow = null;
-            if (ring && cfg.rings.texturePath) { // anneau opaque (Saturne) : ombres réciproques
-                shadow = makeShadowUniforms();
-                patchRingShadow(mesh.material, shadow);
-                patchPlanetShadow(ring.material, shadow);
-            }
 
             const angle = random() * Math.PI * 2;
             group.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
-            this.planets[cfg.name] = { orbitGroup, group, mesh, arc, ring, halo, shadow, proxy, hoverSprite, angle, r, speed, rotDir: cfg.rotDir };
+            this.planets[cfg.name] = Object.assign(body, { orbitGroup, group, arc, proxy, hoverSprite, angle, r, speed });
         });
 
         this.buildAsteroids(planets, asteroids);
@@ -198,15 +177,7 @@ export class SolarSystemWorld {
                     if (shadow) shadow.uRingMap.value = tex;
                 }
                 if (shadow) shadow.uHasRingMap.value = true;
-                if (cfg.name === 'saturne') {
-                    ring.material.color.set('#fff4d0');
-                    ring.material.opacity = 0.92;
-                    ring.userData.baseOpacity = 0.92;
-                } else {
-                    ring.material.color.set(0xffffff);
-                }
-                ring.material.alphaTest = 0.02;
-                ring.material.needsUpdate = true;
+                styleSolarRing(ring, cfg.name);
             });
         });
     }
@@ -271,28 +242,10 @@ export class SolarSystemWorld {
         if (!extras || this.extrasRequested.has(name)) return;
         this.extrasRequested.add(name);
         const warn = (url) => () => console.warn(`Texture introuvable : ${url}`);
-        this.loadTexture(extras.night, onArrive((planet, mat, tex) => {
-            mat.emissiveMap = tex;
-            mat.emissive.set(0xffffff);
-            mat.emissiveIntensity = 1.2;
-            mat.needsUpdate = true;
-        }), warn(extras.night));
-        this.loadTexture(extras.specular, onArrive((planet, mat, tex) => {
-            mat.specularMap = tex;
-            mat.specular.copy(OCEAN_SPECULAR);
-            mat.shininess = OCEAN_SHININESS; // reflet large, fragmenté par les vagues
-            planet.ocean = makeOceanUniforms();
-            withOceanGlint(mat, planet.ocean);
-        }), warn(extras.specular), { color: false });
-        this.loadTexture(extras.normal, onArrive((planet, mat, tex) => {
-            mat.normalMap = tex;
-            mat.normalScale.set(0.8, 0.8);
-            mat.needsUpdate = true;
-        }), warn(extras.normal), { color: false });
-        this.loadTexture(extras.clouds, onArrive((planet, mat, tex) => {
-            planet.clouds = makeCloudLayer(planet.mesh.geometry.parameters.radius, tex);
-            planet.mesh.parent.add(planet.clouds);
-        }), warn(extras.clouds), { color: false });
+        Object.entries(EARTH_EXTRAS).forEach(([key, { color, apply }]) => {
+            if (!extras[key]) return;
+            this.loadTexture(extras[key], onArrive((planet, mat, tex) => apply(planet, tex)), warn(extras[key]), color ? undefined : { color: false });
+        });
     }
 
     /** Au-delà de MAX_HD_PLANETS planètes en 4K, la plus ancienne non sélectionnée repasse en 2K. */
@@ -358,18 +311,8 @@ export class SolarSystemWorld {
             const p = this.planets[cfg.name];
             if (!p) return;
             advanceOrbit(p, deltaFrames);
-            p.mesh.rotation.y += 0.004 * cfg.rotDir * deltaFrames;
             fadeForSelection(p, sel, damp);
-            if (p.halo) {
-                updateHalo(p.halo, sunPos);
-                p.halo.material.uniforms.uOpacity.value = p.mesh.material.opacity;
-            }
-            if (p.shadow) this.updateShadow(p, sunPos);
-            if (p.ocean) p.ocean.uTime.value += 0.01 * deltaFrames;
-            if (p.clouds) {
-                p.clouds.rotation.y += 0.0055 * cfg.rotDir * deltaFrames;
-                p.clouds.material.opacity = p.clouds.userData.baseOpacity * p.mesh.material.opacity;
-            }
+            animateSolarBody(p, deltaFrames, sunPos);
         });
 
         this.asteroids.forEach((a) => {
@@ -379,19 +322,6 @@ export class SolarSystemWorld {
             const target = sel ? 0 : (selAsteroid ? (isSel ? 1 : 0.25) : 0.85);
             a.mesh.material.opacity = THREE.MathUtils.lerp(a.mesh.material.opacity, target, damp(0.08));
         });
-    }
-
-    updateShadow(p, sunPos) {
-        const u = p.shadow;
-        const scale = p.mesh.getWorldScale(this.tmpScale ??= new THREE.Vector3()).x;
-        u.uSunWorld.value.copy(sunPos);
-        p.mesh.getWorldPosition(u.uPlanetCenter.value);
-        u.uPlanetRadius.value = p.mesh.geometry.parameters.radius * scale;
-        p.ring.updateWorldMatrix(true, false);
-        u.uRingNormal.value.set(0, 0, 1).transformDirection(p.ring.matrixWorld);
-        u.uRingInner.value = p.ring.geometry.parameters.innerRadius * scale;
-        u.uRingOuter.value = p.ring.geometry.parameters.outerRadius * scale;
-        u.uRingOpacity.value = p.ring.material.opacity;
     }
 
     getInteractiveObjects() {

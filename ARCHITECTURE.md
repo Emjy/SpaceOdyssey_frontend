@@ -66,6 +66,9 @@ engine/
   worlds/                 GalaxyWorld, SolarSystemWorld, MoonSystem, ExoSystemWorld,
                           NeighborhoodWorld (+ neighborhoodLabels.js),
                           planetParts.js (pièces communes), starLight.js (lumière de l'étoile)
+  bodies/                 construction des corps partagée par les mondes et le catalogue :
+                          solarPlanet.js, exoPlanet.js, moon.js
+  preview/                aperçus 3D du catalogue : BodyPreview.js, PreviewRenderer.js
   materials/  geometry/   textures canvas, shaders, sphères, lunes irrégulières, fond d'étoiles
   scale/  utils/          échelle compressée, taille à l'écran, aléatoire, libération GPU
 ```
@@ -116,7 +119,15 @@ fait entrer dans le système s'il a des planètes, sinon affiche la fiche d'arri
   - `oceanGlint.js` : vagues en bruit 3D et reflet de Fresnel, masqués par la carte spéculaire ;
   - l'éclairage ambiant dépend de la distance au Soleil (`starLight.ambientForDistance`).
 - **Exoplanètes** : `exoPlanetTexture.js` échantillonne un bruit fBm 3D (`engine/utils/noise.js`) sur la sphère, donc sans couture ni pincement aux pôles ; une texture par image, la planète sélectionnée d'abord.
-- **Phobos et Deimos** : modèles de forme réels (`SHAPE_MODELS`), mis à l'échelle par leur rayon moyen ; en cas d'échec, la forme procédurale reste. Dans le catalogue, vignettes PNG rendues depuis ces modèles (`SHAPE_THUMBS`, `scripts/data/render-shape-thumbs.mjs`).
+- **Phobos et Deimos** : modèles de forme réels (`SHAPE_MODELS`), mis à l'échelle par leur rayon moyen ; en cas d'échec, la forme procédurale reste. Le catalogue les affiche en 3D (voir ci-dessous) ; les vignettes PNG (`SHAPE_THUMBS`, `scripts/data/render-shape-thumbs.mjs`) ne servent plus qu'en secours, sans WebGL.
+
+### Catalogue rendu comme la vue orbitale
+
+- **Mêmes constructeurs** : `engine/bodies/` fabrique planètes solaires (`buildSolarPlanetBody`, `animateSolarBody`, `EARTH_EXTRAS`), exoplanètes (`buildExoPlanetBody`, `animateExoBody`) et lunes (`buildMoonBody`, `fitShape`). `SolarSystemWorld`, `ExoSystemWorld`, `MoonSystem` et le catalogue les utilisent tous : une modification du rendu orbital s'applique au catalogue.
+- **`BodyPreview`** (`kind: 'planet' | 'exo' | 'moon'`) : une petite scène par corps (lumière du Soleil fixe, caméra cadrée sur le corps et ses anneaux ; `extent` = taille du cadre / taille de la sphère). Textures 2K seulement, jamais de 4K ; la texture d'exoplanète est générée dans `work()`.
+- **`PreviewRenderer`** : un seul contexte WebGL hors écran pour tous les aperçus (les navigateurs limitent le nombre de contextes). À 30 i/s, chaque aperçu visible est rendu dans un coin du tampon (viewport + scissor) puis recopié dans son canvas 2D (`drawImage`) ; au plus un `work()` lourd par image. Les aperçus hors écran (IntersectionObserver) ne sont pas rendus.
+- **`components/catalog/BodyCanvas.js`** : crée l'aperçu dans un effet, l'inscrit, le libère au démontage. La place occupée reste `size` ; le canvas déborde de `extent` pour les anneaux et le halo. Résolution plafonnée à 1024 px : à l'échelle, un voisin géant (Jupiter vu depuis Mars) mesurerait des milliers de pixels et ferait perdre le contexte WebGL.
+- **Secours** : sans WebGL, `BodyVisual` revient à la vignette plate (`FlatBodyVisual`).
 
 ### Contrat des mondes
 
