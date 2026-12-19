@@ -10,7 +10,7 @@ export class PointerInput {
      * @param {HTMLElement} element
      * @param {{ getObjects: () => THREE.Object3D[], camera: THREE.Camera,
      *           onHover: (hit: object|null, pos: {x:number,y:number}|null) => void,
-     *           onClick: (userData: object) => void, onGalaxyDrag: (dx: number) => void,
+     *           onClick: (userData: object, hit: object) => void, onGalaxyDrag: (dx: number) => void,
      *           onZoom: (ndcX: number, ndcY: number, sign: number) => void,
      *           onInteract?: () => void }} options
      */
@@ -97,7 +97,7 @@ export class PointerInput {
         this.element.style.cursor = 'grab';
         if (!down || moved) return;
         const hit = this.pick(e.clientX, e.clientY);
-        if (hit) this.cb.onClick(hit.object.userData);
+        if (hit) this.cb.onClick(hit.object.userData, hit);
     }
 
     onLeave() {

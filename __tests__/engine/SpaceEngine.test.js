@@ -13,6 +13,11 @@ function makeEngine(size) {
     return { engine, container, rendererFactory, advance };
 }
 
+const NEIGHBORS = [
+    { id: 'hyg:0', name: 'Soleil', x: 0, y: 0, z: 0, absmag: 4.85, bv: 0.66 },
+    { id: 'hyg:1', name: 'Sirius', x: 8.6, y: 0, z: 0, absmag: 1.4, bv: 0 },
+];
+
 describe('SpaceEngine', () => {
     test('setData incrémental : 0 puis 400 systèmes → 400 marqueurs + le Soleil, sans doublon', () => {
         const { engine } = makeEngine();
@@ -37,6 +42,48 @@ describe('SpaceEngine', () => {
         engine.setData({ planets, asteroids, starSystems: makeSystems(3), galaxies });
         expect(applySpy).not.toHaveBeenCalled();
         expect(engine.moonsDirty).toBe(false);
+        engine.dispose();
+    });
+
+    test('voisinage : un vol vers une étoile se termine par un select neighborhood-star', () => {
+        const { engine, advance } = makeEngine();
+        const events = [];
+        engine.on('select', (e) => events.push(['select', e]));
+        engine.on('travel', (e) => events.push(['travel', e]));
+        engine.setView({ system: 'neighborhood' });
+        engine.setData({ neighborhood: { stars: NEIGHBORS } });
+        expect(engine.getInteractiveObjects()).toHaveLength(1);
+        expect(engine.travelTo('hyg:1')).toBe(true);
+        advance(1000);
+        advance(5000);
+        const selects = events.filter(([k]) => k === 'select');
+        expect(selects).toEqual([['select', { type: 'neighborhood-star', id: 'hyg:1', systemId: null }]]);
+        expect(events.filter(([k]) => k === 'travel').at(-1)).toEqual(['travel', null]);
+        expect(engine.controls.target.x).toBeCloseTo(8.6, 3);
+        engine.dispose();
+    });
+
+    test('voisinage : quitter le niveau pendant un vol l’annule sans select tardif', () => {
+        const { engine, advance } = makeEngine();
+        const selects = [];
+        engine.on('select', (e) => selects.push(e));
+        engine.setView({ system: 'neighborhood' });
+        engine.setData({ neighborhood: { stars: NEIGHBORS } });
+        engine.travelTo('hyg:1');
+        advance(500);
+        engine.setView({ system: null });
+        advance(5000);
+        expect(selects).toEqual([]);
+        expect(engine.travel.active).toBe(false);
+        engine.dispose();
+    });
+
+    test('voisinage : travelTo hors du niveau ou vers une étoile inconnue est refusé', () => {
+        const { engine } = makeEngine();
+        engine.setData({ neighborhood: { stars: NEIGHBORS } });
+        expect(engine.travelTo('hyg:1')).toBe(false);
+        engine.setView({ system: 'neighborhood' });
+        expect(engine.travelTo('hyg:404')).toBe(false);
         engine.dispose();
     });
 

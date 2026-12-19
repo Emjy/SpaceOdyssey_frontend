@@ -32,7 +32,7 @@ describe('PointerInput', () => {
         const { element, input, onClick } = setup();
         element.dispatchEvent(pointer('pointerdown', 400, 300));
         element.dispatchEvent(pointer('pointerup', 400, 300));
-        expect(onClick).toHaveBeenCalledWith({ type: 'planet', name: 'terre', systemId: 'solar' });
+        expect(onClick).toHaveBeenCalledWith({ type: 'planet', name: 'terre', systemId: 'solar' }, expect.objectContaining({ object: expect.any(Object) }));
         input.dispose();
     });
 
@@ -83,5 +83,15 @@ describe('PointerInput', () => {
         input.dispose();
         element.dispatchEvent(wheel);
         expect(onZoom).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('neighborhoodLabel', () => {
+    // eslint-disable-next-line global-require
+    const { neighborhoodLabel } = require('../../engine/input/sceneInteraction');
+    test('nom et distance en français ; le Soleil sans distance', () => {
+        expect(neighborhoodLabel({ name: 'Sirius', distanceLy: 8.6 })).toBe('Sirius · 8,6 al');
+        expect(neighborhoodLabel({ name: 'Véga', distanceLy: 25.05 })).toBe('Véga · 25,1 al');
+        expect(neighborhoodLabel({ name: 'Soleil', distanceLy: 0 })).toBe('Soleil');
     });
 });

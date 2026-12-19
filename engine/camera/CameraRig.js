@@ -5,6 +5,8 @@ import { getObjectRenderRadius, getDistanceForScreenFraction } from '../scale/sc
 export const MAX_DIST_SOLAR = 180;
 export const MAX_DIST_GALAXY = 360;
 export const MIN_DIST_GALAXY = 75;
+export const MIN_DIST_NEIGHBORHOOD = 0.5;
+export const MAX_DIST_NEIGHBORHOOD = 250;
 const ZOOM_STEP = 0.06;
 
 /**
@@ -106,6 +108,12 @@ export class CameraRig {
             camera.position.set(0, 220, 0);
             controls.target.set(0, 0, 0);
             break;
+        case 'neighborhood':
+            // vue du voisinage solaire (1 unité = 1 al) : le Soleil au centre, à ~32 al
+            controls.target.set(0, 0, 0);
+            camera.up.set(0, 1, 0);
+            camera.position.set(18, 12, 24);
+            break;
         case 'intro': {
             const p = SOLAR_SYSTEM_INTRO_POSITION;
             controls.target.set(0, 0, 0);
@@ -133,8 +141,8 @@ export class CameraRig {
         const { anchor, offset, forward, plane, ndc } = this.tmp;
         const dist = this.distance();
         const newDist = dist + dist * ZOOM_STEP * sign;
-        const min = mode === 'galaxy' ? MIN_DIST_GALAXY : minDist;
-        const max = mode === 'galaxy' ? MAX_DIST_GALAXY : MAX_DIST_SOLAR;
+        const min = mode === 'galaxy' ? MIN_DIST_GALAXY : mode === 'neighborhood' ? MIN_DIST_NEIGHBORHOOD : minDist;
+        const max = mode === 'galaxy' ? MAX_DIST_GALAXY : mode === 'neighborhood' ? MAX_DIST_NEIGHBORHOOD : MAX_DIST_SOLAR;
         if (newDist < min || newDist > max) return false;
 
         if (!free) {
