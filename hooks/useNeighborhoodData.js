@@ -31,7 +31,11 @@ export default function useNeighborhoodData(active) {
                 cache = null; // nouvel essai à la prochaine ouverture du niveau
                 if (!cancelled) setResult({ stars: [], ready: false, error: true });
             });
-        return () => { cancelled = true; };
+        return () => {
+            cancelled = true;
+            // En quittant le niveau, l'erreur est oubliée : la prochaine ouverture affiche « chargement ».
+            setResult((r) => (r.error ? { ...r, error: false } : r));
+        };
     }, [active, ready]);
     const status = ready ? 'ready' : result.error ? 'error' : active ? 'loading' : 'idle';
     return useMemo(() => ({ stars: result.stars, status }), [result.stars, status]);

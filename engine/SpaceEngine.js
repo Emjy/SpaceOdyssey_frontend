@@ -155,6 +155,7 @@ export class SpaceEngine {
             this.syncExoSystem();
         }
         if (neighborhoodChanged) this.neighborhood.setData({ stars: data.neighborhood?.stars ?? [] });
+        if (neighborhoodChanged || starSystemsChanged) this.emitter.emit('neighborhoodEntries', this.neighborhood.getSearchEntries());
         if (galaxiesChanged) this.applyGalaxySelection();
         if (bodiesChanged) {
             this.solar.setData({ planets: this.data.planets, asteroids: this.data.asteroids });

@@ -9,9 +9,7 @@ jest.mock('../../lib/solarApi', () => ({
     getMoonStubsFromPlanet: jest.fn(() => []),
 }));
 
-// eslint-disable-next-line import/first
 import CatalogView from '../../components/catalog/CatalogView';
-// eslint-disable-next-line import/first
 import BodyVisual from '../../components/catalog/BodyVisual';
 
 describe('échelles du catalogue (valeurs figées avant le découpage)', () => {

@@ -98,6 +98,39 @@ describe('NeighborhoodWorld', () => {
         expect(world.getEntries()).toHaveLength(3);
     });
 
+    test('deux systèmes NASA de même HD : le second n\'écrase pas le premier', () => {
+        const { world } = makeWorld();
+        const epsEriB = { ...epsEri, id: 'exo_eps_b', name: 'eps Eri B' };
+        world.setData({ stars: STARS, systems: [epsEri, epsEriB] });
+        expect(world.getStar('hyg:2').systemId).toBe('exo_eps');
+        expect(world.getStar('exo_eps_b')).toMatchObject({ systemId: 'exo_eps_b', hasPlanets: true });
+    });
+
+    test('un système apparié garde son nom NASA comme alias (une seule entrée de recherche)', () => {
+        const { world } = makeWorld();
+        world.setData({ stars: STARS, systems: [epsEri] });
+        expect(world.getStar('hyg:2').aliases).toEqual(['eps Eri']);
+        expect(world.getEntries().filter((e) => e.systemId === 'exo_eps')).toHaveLength(1);
+    });
+
+    test('étiquettes recréées après une reconstruction des entrées (pas de sprite orphelin)', () => {
+        const { world, camera } = makeWorld();
+        camera.position.set(0, 0, 40);
+        camera.lookAt(0, 0, 0);
+        camera.updateMatrixWorld();
+        world.setVisible(true);
+        world.setData({ stars: STARS });
+        world.update({}, camera);
+        const before = [...world.labelSprites.values()];
+        expect(before.length).toBeGreaterThan(0);
+        const disposes = before.map((sp) => jest.spyOn(sp.material.map, 'dispose'));
+        world.setData({ stars: STARS.map((st) => (st.id === 'hyg:1' ? { ...st, name: 'Sirius A' } : st)) });
+        disposes.forEach((d) => expect(d).toHaveBeenCalled());
+        expect(world.labels.children).toHaveLength(0);
+        world.update({}, camera);
+        expect([...world.labelSprites.values()].every((sp) => !before.includes(sp))).toBe(true);
+    });
+
     test('pick renvoie l’entrée de l’index touché', () => {
         const { world } = makeWorld();
         world.setData({ stars: STARS });

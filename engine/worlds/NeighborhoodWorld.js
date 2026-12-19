@@ -41,6 +41,7 @@ export class NeighborhoodWorld {
         if (systems) this.systems = systems;
         const before = this.entries.length;
         this.rebuildEntries();
+        this.clearLabels(); // noms et positions ont pu changer : étiquettes recréées à la demande
         if (stars || this.entries.length !== before || !this.points) this.rebuildPoints();
         this.rebuildRings();
         this.frameCount = 0;
@@ -61,6 +62,7 @@ export class NeighborhoodWorld {
             bv: s.bv ?? null,
             hd: s.hd ?? null,
             hip: s.hip ?? null,
+            aliases: [],
         }));
         const byHd = new Map(entries.filter((e) => e.hd).map((e) => [e.hd, e]));
         const byHip = new Map(entries.filter((e) => e.hip).map((e) => [e.hip, e]));
@@ -68,6 +70,7 @@ export class NeighborhoodWorld {
             if (!sys.galactic || !(sys.distanceLy <= NEIGHBORHOOD_RADIUS_LY)) continue;
             const pos = new THREE.Vector3(sys.galactic.x, sys.galactic.y, sys.galactic.z);
             let match = (sys.hd && byHd.get(sys.hd)) || (sys.hip && byHip.get(sys.hip)) || null;
+            if (match?.systemId) match = null; // étoile déjà prise (deux systèmes NASA de même HD) : entrée à part
             if (!match) {
                 let best = MATCH_RADIUS_LY;
                 for (const e of entries) {
@@ -78,10 +81,11 @@ export class NeighborhoodWorld {
             if (match) {
                 match.hasPlanets = true;
                 match.systemId = sys.id;
+                if (sys.name && sys.name !== match.name) match.aliases.push(sys.name); // trouvé aussi par son nom NASA
             } else {
                 entries.push({
                     id: sys.id, name: sys.name, position: pos, hasPlanets: true, systemId: sys.id,
-                    distanceLy: pos.length(), spect: null, absmag: null, bv: null, hd: sys.hd ?? null, hip: sys.hip ?? null,
+                    distanceLy: pos.length(), spect: null, absmag: null, bv: null, hd: sys.hd ?? null, hip: sys.hip ?? null, aliases: [],
                 });
             }
         }
@@ -146,6 +150,11 @@ export class NeighborhoodWorld {
         return this.entries;
     }
 
+    /** Entrées pour la recherche par nom : une par étoile, le nom NASA d'un système apparié en alias. */
+    getSearchEntries() {
+        return this.entries.map((e) => ({ id: e.id, name: e.name, aliases: e.aliases }));
+    }
+
     getInteractiveObjects() {
         return this.points ? [this.points] : [];
     }
@@ -170,6 +179,15 @@ export class NeighborhoodWorld {
             this.labels.add(sprite);
             this.labelSprites.set(id, sprite);
         }
+    }
+
+    clearLabels() {
+        for (const sprite of this.labelSprites.values()) {
+            sprite.removeFromParent();
+            sprite.material.map?.dispose();
+            sprite.material.dispose();
+        }
+        this.labelSprites.clear();
     }
 
     setVisible(visible) {

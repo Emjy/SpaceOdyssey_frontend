@@ -154,4 +154,18 @@ describe('SpaceEngine', () => {
         engine.setData({ starSystems: [updated] }); // même référence : rien
         engine.dispose();
     });
+    test('voisinage : entrées de recherche émises, une par étoile (système apparié = alias)', () => {
+        const { engine } = makeEngine();
+        const lists = [];
+        engine.on('neighborhoodEntries', (entries) => lists.push(entries));
+        const sirius = { ...makeSystems(1)[0], id: 'exo_sirius', name: 'Sirius A', hd: '48915', distanceLy: 8.6, galactic: { x: 8.6, y: 0, z: 0 } };
+        engine.setData({ neighborhood: { stars: [...NEIGHBORS.slice(0, 1), { ...NEIGHBORS[1], hd: '48915' }] } });
+        engine.setData({ starSystems: [sirius] });
+        const last = lists.at(-1);
+        expect(last).toEqual([
+            { id: 'hyg:0', name: 'Soleil', aliases: [] },
+            { id: 'hyg:1', name: 'Sirius', aliases: ['Sirius A'] },
+        ]);
+        engine.dispose();
+    });
 });
