@@ -91,6 +91,21 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         setNbMoons(0);
     }, []);
 
+    /** Niveau « voisinage solaire » : les étoiles réelles à moins de 100 al. */
+    const focusNeighborhood = useCallback(() => {
+        setInfos(SPECIAL_OBJECTS.soleil);
+        setSelectedMilkyWay('Neighborhood');
+        setSelectedSolarSystem(null);
+        setSelectedPlanet(null);
+        setSelectedAsteroid(null);
+        setSelectedMoon(null);
+        setFocusOnPlanet(false);
+        setFocusOnAsteroid(false);
+        setFocusOneMoon(false);
+        setMoons([]);
+        setNbMoons(0);
+    }, []);
+
     const focusCatalogGalaxy = useCallback((galaxy) => {
         setInfos(galaxy);
         setSelectedMoon(null);
@@ -257,6 +272,7 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         allExtraSystems,
 
         focusMilkyWay,
+        focusNeighborhood,
         focusCatalogGalaxy,
         patchGalaxyInfos,
         focusSagittarusA,

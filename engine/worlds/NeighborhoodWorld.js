@@ -133,8 +133,9 @@ export class NeighborhoodWorld {
         return this.rings.children.length;
     }
 
+    /** Entrée par id d'étoile, ou par id de système NASA (recherche par nom d'hôte). */
     getStar(id) {
-        return this.byId.get(id) ?? null;
+        return this.byId.get(id) ?? this.entries.find((e) => e.systemId === id) ?? null;
     }
 
     getEntries() {

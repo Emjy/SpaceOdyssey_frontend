@@ -126,4 +126,9 @@ describe('pickLabels', () => {
         const labels = pickLabels(entries, camera, 2);
         expect(labels.map((e) => e.id)).toEqual(['c', 'b']);
     });
+
+    test('une désignation de catalogue peu brillante n’a pas d’étiquette', () => {
+        const labels = pickLabels([entry('a', 'GJ 1085', 1, 0, { absmag: 12 }), entry('b', 'HD 3', 1, 1, { absmag: -6 })], camera);
+        expect(labels.map((e) => e.id)).toEqual(['b']);
+    });
 });

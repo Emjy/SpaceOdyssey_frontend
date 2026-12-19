@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 const DESIGNATION = /^(HD|HIP|Gl|GJ|HYG|LHS|LTT|Wolf|Ross|G)\s?\d/i;
 const v = new THREE.Vector3();
+const DESIGNATION_MAX_MAG = 3;
 
 /** Vrai pour un nom propre (Sirius, Véga…), faux pour une désignation de catalogue. */
 export function isProperName(name) {
@@ -15,7 +16,7 @@ export function isProperName(name) {
  * @param {THREE.Camera} camera
  * @param {number} [max]
  */
-export function pickLabels(entries, camera, max = 30) {
+export function pickLabels(entries, camera, max = 18) {
     const candidates = [];
     for (const entry of entries) {
         v.copy(entry.position).project(camera);
@@ -23,6 +24,7 @@ export function pickLabels(entries, camera, max = 30) {
         const dist = Math.max(0.1, camera.position.distanceTo(entry.position));
         const apparent = (entry.absmag ?? 10) + 5 * Math.log10(dist / 32.6156); // magnitude vue d'ici
         const rank = entry.hasPlanets ? 0 : isProperName(entry.name) ? 1 : 2;
+        if (rank === 2 && apparent > DESIGNATION_MAX_MAG) continue; // désignations : seulement les étoiles brillantes
         candidates.push({ entry, rank, apparent });
     }
     candidates.sort((a, b) => a.rank - b.rank || a.apparent - b.apparent);
@@ -39,14 +41,14 @@ export function makeLabelSprite(text) {
     canvas.width = width;
     canvas.height = 40;
     ctx.font = font;
-    ctx.fillStyle = 'rgba(232,236,245,0.92)';
+    ctx.fillStyle = 'rgba(232,236,245,0.85)';
     ctx.shadowColor = 'rgba(0,0,0,0.9)';
     ctx.shadowBlur = 6;
     ctx.fillText(text, 8, 29);
     const texture = new THREE.CanvasTexture(canvas);
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthWrite: false, depthTest: false, sizeAttenuation: false, transparent: true }));
     sprite.center.set(-0.08, 0.5);
-    sprite.scale.set(0.045 * (width / 40), 0.045, 1);
+    sprite.scale.set(0.024 * (width / 40), 0.024, 1);
     sprite.renderOrder = 5;
     return sprite;
 }

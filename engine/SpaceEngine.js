@@ -254,6 +254,12 @@ export class SpaceEngine {
         return true;
     }
 
+    /** Fiche d'une étoile du voisinage (copie simple, sans objet Three.js). */
+    getNeighborhoodStar(id) {
+        const e = this.neighborhood.getStar(id);
+        return e && { id: e.id, name: e.name, spect: e.spect, distanceLy: e.distanceLy, hasPlanets: e.hasPlanets, systemId: e.systemId };
+    }
+
     cancelTravel() {
         if (!this.travel.active) return;
         this.travel.cancel();
