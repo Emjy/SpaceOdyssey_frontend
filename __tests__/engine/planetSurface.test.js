@@ -158,3 +158,28 @@ describe('halo d’atmosphère', () => {
         expect(world.getPlanetEntry('mars').halo.material.uniforms.uOpacity.value).toBeGreaterThan(0.95);
     });
 });
+
+describe('ombres de Saturne', () => {
+    test('uniforms mis à jour chaque image ; anneau 4K à la sélection', () => {
+        const { world, loader } = makeWorld();
+        const sat = world.getPlanetEntry('saturne');
+        expect(sat.shadow).toBeDefined();
+        expect(sat.mesh.material.customProgramCacheKey()).toContain('ring-shadow');
+        expect(sat.ring.material.customProgramCacheKey()).toContain('planet-shadow');
+        world.update(frame);
+        const center = sat.mesh.getWorldPosition(new THREE.Vector3());
+        expect(sat.shadow.uPlanetCenter.value.distanceTo(center)).toBeLessThan(1e-6);
+        expect(sat.shadow.uPlanetRadius.value).toBeCloseTo(1.2, 6);
+        expect(sat.shadow.uRingInner.value).toBeCloseTo(1.2 * 1.11, 6);
+        expect(sat.shadow.uRingNormal.value.length()).toBeCloseTo(1, 6);
+
+        const ring2k = loader.resolve('/textures/planets/saturne_anneaux.png');
+        expect(sat.shadow.uRingMap.value).toBe(ring2k);
+        expect(sat.shadow.uHasRingMap.value).toBe(true);
+        world.setSelection({ planet: 'saturne' });
+        const ring4k = loader.resolve('/textures/planets/hd/saturne_anneaux.png');
+        expect(sat.ring.material.map).toBe(ring4k);
+        expect(sat.shadow.uRingMap.value).toBe(ring4k);
+        expect(ring2k.dispose).toHaveBeenCalled();
+    });
+});
