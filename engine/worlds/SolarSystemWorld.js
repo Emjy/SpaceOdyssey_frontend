@@ -19,6 +19,8 @@ import {
 
 // Zone habitable du Soleil (L = 1) : 0,953 → 1,374 UA, avec 1 UA = 16 unités.
 const SOLAR_HZ = { inner: 0.953 * 16, outer: 1.374 * 16 };
+/** Planètes gardées en 4K à la fois (au-delà, la plus ancienne repasse en 2K : mémoire GPU). */
+const MAX_HD_PLANETS = 2;
 
 /**
  * Le système solaire à échelle compressée : Soleil, 9 planètes, astéroïdes nommés et ceinture.
@@ -37,6 +39,8 @@ export class SolarSystemWorld {
         this.selection = { planet: null, moon: null, asteroid: null };
         this.source = { planets: undefined, asteroids: undefined };
         this.hdState = {}; // nom → 'loading' | 'done' | 'failed' (remis à zéro à chaque construction)
+        this.hdOrder = []; // planètes en 4K, de la plus ancienne à la plus récente
+        this.extrasRequested = new Set(); // cartes de la Terre : demandées une seule fois par construction
     }
 
     loadTexture(url, onLoad, onError, opts) {
@@ -117,6 +121,8 @@ export class SolarSystemWorld {
 
         this.buildAsteroids(planets, asteroids);
         this.hdState = {};
+        this.hdOrder = [];
+        this.extrasRequested = new Set();
         this.loadTextures(generation);
         if (this.selection.planet) this.upgradeToHd(this.selection.planet);
     }
@@ -158,8 +164,11 @@ export class SolarSystemWorld {
                 const planet = current() && this.planets[name];
                 if (!planet) { tex.dispose(); return; }
                 if (this.hdState[name] === 'done') { tex.dispose(); return; } // la 4K est déjà là
-                applySurfaceTexture(planet.mesh.material, tex);
-                applyBump(planet.mesh.material, tex, set.bump);
+                const mat = planet.mesh.material;
+                const old = mat.map; // une 4K déjà rétrogradée : libérée
+                applySurfaceTexture(mat, tex);
+                applyBump(mat, tex, set.bump);
+                if (old && old !== tex) old.dispose();
             });
         });
 
@@ -182,6 +191,8 @@ export class SolarSystemWorld {
                 const shadow = this.planets[cfg.name].shadow;
                 if (ring.userData.hdMap) tex.dispose(); // le 4K est déjà là
                 else {
+                    const old = ring.material.map;
+                    if (old && old !== tex) old.dispose();
                     ring.material.map = tex;
                     if (shadow) shadow.uRingMap.value = tex;
                 }
@@ -236,9 +247,11 @@ export class SolarSystemWorld {
         this.loadTexture(set.hd, onArrive((planet, mat, tex) => {
             const old = mat.map;
             applySurfaceTexture(mat, tex);
-            if (mat.bumpMap) applyBump(mat, tex, set.bump);
+            applyBump(mat, tex, set.bump);
             if (old && old !== tex) old.dispose();
             this.hdState[name] = 'done';
+            this.hdOrder = [...this.hdOrder.filter((n) => n !== name), name];
+            this.evictHd();
         }), onError);
 
         if (set.ringHd) {
@@ -254,29 +267,74 @@ export class SolarSystemWorld {
         }
 
         const extras = set.extras;
-        if (!extras) return;
+        if (!extras || this.extrasRequested.has(name)) return;
+        this.extrasRequested.add(name);
+        const warn = (url) => () => console.warn(`Texture introuvable : ${url}`);
         this.loadTexture(extras.night, onArrive((planet, mat, tex) => {
             mat.emissiveMap = tex;
             mat.emissive.set(0xffffff);
             mat.emissiveIntensity = 1.2;
             mat.needsUpdate = true;
-        }));
+        }), warn(extras.night));
         this.loadTexture(extras.specular, onArrive((planet, mat, tex) => {
             mat.specularMap = tex;
             mat.specular.copy(OCEAN_SPECULAR);
             mat.shininess = OCEAN_SHININESS; // reflet large, fragmenté par les vagues
             planet.ocean = makeOceanUniforms();
             withOceanGlint(mat, planet.ocean);
-        }), undefined, { color: false });
+        }), warn(extras.specular), { color: false });
         this.loadTexture(extras.normal, onArrive((planet, mat, tex) => {
             mat.normalMap = tex;
             mat.normalScale.set(0.8, 0.8);
             mat.needsUpdate = true;
-        }), undefined, { color: false });
+        }), warn(extras.normal), { color: false });
         this.loadTexture(extras.clouds, onArrive((planet, mat, tex) => {
             planet.clouds = makeCloudLayer(planet.mesh.geometry.parameters.radius, tex);
             planet.mesh.parent.add(planet.clouds);
-        }), undefined, { color: false });
+        }), warn(extras.clouds), { color: false });
+    }
+
+    /** Au-delà de MAX_HD_PLANETS planètes en 4K, la plus ancienne non sélectionnée repasse en 2K. */
+    evictHd() {
+        while (this.hdOrder.length > MAX_HD_PLANETS) {
+            const victim = this.hdOrder.find((n) => n !== this.selection.planet);
+            if (!victim) return;
+            this.hdOrder = this.hdOrder.filter((n) => n !== victim);
+            this.downgradeToBase(victim);
+        }
+    }
+
+    /**
+     * Recharge la 2K (carte et anneau) puis libère la 4K ; une re-sélection redemande la 4K.
+     * Les cartes de la Terre (nuit, nuages…) restent.
+     */
+    downgradeToBase(name) {
+        const set = PLANET_TEXTURES[name];
+        delete this.hdState[name];
+        const generation = this.generation;
+        const target = () => generation === this.generation && this.root && this.hdState[name] !== 'done' && this.planets[name];
+        this.loadTexture(set.base, (tex) => {
+            const planet = target();
+            if (!planet) { tex.dispose(); return; } // reconstruit, ou la 4K est revenue entre-temps
+            const mat = planet.mesh.material;
+            const old = mat.map;
+            applySurfaceTexture(mat, tex);
+            applyBump(mat, tex, set.bump);
+            if (old && old !== tex) old.dispose();
+        });
+        const ringPath = PLANET_DATA.find((cfg) => cfg.name === name)?.rings?.texturePath;
+        if (!set.ringHd || !ringPath) return;
+        this.loadTexture(ringPath, (tex) => {
+            const planet = target();
+            if (!planet?.ring) { tex.dispose(); return; }
+            const ringMat = planet.ring.material;
+            const old = ringMat.map;
+            ringMat.map = tex;
+            ringMat.needsUpdate = true;
+            planet.ring.userData.hdMap = false;
+            if (planet.shadow) planet.shadow.uRingMap.value = tex;
+            if (old && old !== tex) old.dispose();
+        });
     }
 
     /** Planète la plus proche de la caméra, distance mesurée à sa surface. */

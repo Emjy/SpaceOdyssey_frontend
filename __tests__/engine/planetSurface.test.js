@@ -118,6 +118,76 @@ describe('surfaces du système solaire', () => {
         expect(world.getPlanetEntry('mars').mesh.material.map).toBe(base);
     });
 
+    test('4K arrivée avant la 2K : le relief est quand même posé (mars)', () => {
+        const { world, loader } = makeWorld();
+        world.setSelection({ planet: 'mars' });
+        const hd = loader.resolve('/textures/planets/hd/mars.jpg');
+        loader.resolve(PLANET_TEXTURES.mars.base);
+        const mat = world.getPlanetEntry('mars').mesh.material;
+        expect(mat.map).toBe(hd);
+        expect(mat.bumpMap).toBe(hd);
+        expect(mat.bumpScale).toBe(PLANET_TEXTURES.mars.bump);
+    });
+
+    test('au plus 2 planètes en 4K : la plus ancienne repasse en 2K et la 4K est libérée', () => {
+        const { world, loader } = makeWorld();
+        const hd = {};
+        for (const name of ['mercure', 'venus', 'mars']) {
+            world.setSelection({ planet: name });
+            hd[name] = loader.resolve(`/textures/planets/hd/${name}.jpg`);
+        }
+        const mercure = world.getPlanetEntry('mercure').mesh.material;
+        expect(mercure.map).toBe(hd.mercure); // la 2K redemandée n'est pas encore arrivée
+        const base = loader.resolve(PLANET_TEXTURES.mercure.base);
+        expect(mercure.map).toBe(base);
+        expect(mercure.bumpMap).toBe(base);
+        expect(hd.mercure.dispose).toHaveBeenCalled();
+        expect(hd.venus.dispose).not.toHaveBeenCalled();
+        expect(hd.mars.dispose).not.toHaveBeenCalled();
+        const again = loader.resolve(PLANET_TEXTURES.mercure.base); // la 2K redemandée par la rétrogradation
+        expect(mercure.map).toBe(again);
+        expect(base.dispose).toHaveBeenCalled();
+        world.setSelection({ planet: 'mercure' }); // re-sélection : 4K redemandée
+        expect(loader.urls().filter((u) => u === '/textures/planets/hd/mercure.jpg')).toHaveLength(2);
+    });
+
+    test('Terre repassée en 2K : ses cartes (nuit, nuages…) restent et ne sont pas redemandées', () => {
+        const { world, loader } = makeWorld();
+        world.setSelection({ planet: 'terre' });
+        EARTH_HD.forEach((url) => loader.resolve(url));
+        for (const name of ['venus', 'mars']) {
+            world.setSelection({ planet: name });
+            loader.resolve(`/textures/planets/hd/${name}.jpg`);
+        }
+        loader.resolve(PLANET_TEXTURES.terre.base);
+        world.setSelection({ planet: 'terre' });
+        const night = PLANET_TEXTURES.terre.extras.night;
+        expect(loader.urls().filter((u) => u === night)).toHaveLength(1);
+        expect(world.getPlanetEntry('terre').mesh.material.emissiveMap).not.toBeNull();
+    });
+
+    test('2K redemandée arrivée après une nouvelle 4K : libérée, la 4K reste', () => {
+        const { world, loader } = makeWorld();
+        for (const name of ['mercure', 'venus', 'mars']) {
+            world.setSelection({ planet: name });
+            loader.resolve(`/textures/planets/hd/${name}.jpg`);
+        }
+        world.setSelection({ planet: 'mercure' });
+        const hd2 = loader.resolve('/textures/planets/hd/mercure.jpg');
+        const late = loader.resolve(PLANET_TEXTURES.mercure.base);
+        expect(world.getPlanetEntry('mercure').mesh.material.map).toBe(hd2);
+        expect(late.dispose).toHaveBeenCalled();
+    });
+
+    test('échec d\'une carte de la Terre : avertissement en console', () => {
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const { world, loader } = makeWorld();
+        world.setSelection({ planet: 'terre' });
+        loader.fail(PLANET_TEXTURES.terre.extras.night);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining(PLANET_TEXTURES.terre.extras.night));
+        warn.mockRestore();
+    });
+
     test('reconstruction avec la Terre sélectionnée en 4K : 4K libérée puis redemandée', () => {
         const { world, loader } = makeWorld();
         world.setSelection({ planet: 'terre' });
@@ -199,5 +269,23 @@ describe('ombres de Saturne', () => {
         expect(sat.shadow.uHasRingMap.value).toBe(true);
         expect(sat.ring.material.alphaTest).toBeCloseTo(0.02, 6);
         expect(sat.ring.userData.baseOpacity).toBeCloseTo(0.92, 6);
+    });
+
+    test('Saturne repassée en 2K : anneau 2K rechargé, anneau 4K libéré', () => {
+        const { world, loader } = makeWorld();
+        const ringBase = '/textures/planets/saturne_anneaux.png';
+        loader.resolve(ringBase);
+        world.setSelection({ planet: 'saturne' });
+        loader.resolve('/textures/planets/hd/saturne.jpg');
+        const ring4k = loader.resolve('/textures/planets/hd/saturne_anneaux.png');
+        for (const name of ['venus', 'mars']) {
+            world.setSelection({ planet: name });
+            loader.resolve(`/textures/planets/hd/${name}.jpg`);
+        }
+        const sat = world.getPlanetEntry('saturne');
+        const ring2k = loader.resolve(ringBase);
+        expect(sat.ring.material.map).toBe(ring2k);
+        expect(sat.shadow.uRingMap.value).toBe(ring2k);
+        expect(ring4k.dispose).toHaveBeenCalled();
     });
 });
