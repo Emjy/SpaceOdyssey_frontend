@@ -54,3 +54,5 @@ Les autres lunes (`moons/*.jpg` en 640×320) proviennent des fichiers d'origine 
   (https://github.com/nasa/NASA-3D-Resources, « Images and Textures »).
 - Vignettes du catalogue (`moons/shape/phobos.png`, `deimos.png`) : rendues hors ligne à partir des
   formes et textures ci-dessus par `scripts/data/render-shape-thumbs.mjs`.
+
+- `galaxy/glow.webp`, `galaxy/dust.webp` : générées par `npm run data:galaxy` depuis le modèle maison de la Voie lactée (`engine/geometry/milkyWayModel.js`), sans source externe.
