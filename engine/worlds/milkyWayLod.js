@@ -10,7 +10,7 @@ function smoothstep(edge0, edge1, x) {
 const fadeIn = (from, to, d) => smoothstep(from, to, d);
 const fadeOut = (from, to, d) => 1 - smoothstep(from, to, d);
 
-/** @returns {{ glow, dust, disk, bulge, orion, local, hyg, labelsGalaxy, labelsLocal, labelsStars, proxima }} dans [0, 1] */
+/** @returns {{ glow, dust, disk, bulge, orion, local, hyg, systems, labelsGalaxy, labelsLocal, labelsStars, proxima }} dans [0, 1] */
 export function layerOpacities(distanceLy) {
     const d = distanceLy;
     const outside = fadeIn(1.5, 8, d); // dans un système, le ciel n'a pas d'étiquettes
@@ -23,6 +23,7 @@ export function layerOpacities(distanceLy) {
         orion: fadeOut(40000, 60000, d),
         local: fadeIn(400, 1000, d) * fadeOut(4000, 6000, d),
         hyg: fadeOut(600, 1000, d),
+        systems: fadeOut(1200, 6000, d), // plus loin, des centaines de systèmes tiendraient dans quelques pixels
         labelsGalaxy: fadeIn(15000, 25000, d),
         labelsLocal: fadeOut(60000, 90000, d) * outside,
         labelsStars: outside,

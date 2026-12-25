@@ -13,6 +13,7 @@ const TEXTURE_EXTENT = 560; // unités du modèle (±56 000 al autour du centre)
 const DUST_HEIGHT = 0.4; // unités du modèle (40 al au-dessus du plan)
 const BASE_OPACITY = { background: 0.7 };
 const SYSTEM_MARKER_SIZE = 6;
+const SYSTEM_MARKER_SIZE_FAR = 2;
 export const GALACTIC_CENTER = new THREE.Vector3(SUN_TO_CENTER_LY, 0, 0);
 
 /** Téléphone : moins d'étoiles. */
@@ -61,7 +62,8 @@ function landmarks() {
     // Bras d'Orion : point de l'éperon local à 30 unités du Soleil le long de la couche « orion ».
     const s = 30, t = SUN_MODEL.theta + (s / SUN_MODEL.r) * 0.9, r = SUN_MODEL.r + s * 0.35;
     const orion = modelToScene(Math.cos(t) * r, Math.sin(t) * r);
-    return [
+    return [ // du plus important au moins important : en cas de chevauchement, le premier reste
+        { text: 'Soleil', position: new THREE.Vector3(), group: 'sun' },
         { text: 'Sagittarius A*', position: GALACTIC_CENTER.clone(), group: 'labelsGalaxy' },
         ...ARMS.map(armLabel),
         { text: "Bras d'Orion", position: new THREE.Vector3(orion.x, 0, orion.z), group: 'labelsLocal' },
@@ -69,7 +71,6 @@ function landmarks() {
         { text: "Nébuleuse d'Orion", position: sky(83.822, -5.391, 1344), group: 'labelsLocal' },
         { text: 'Nébuleuse de la Carène', position: sky(161.265, -59.867, 7500), group: 'labelsLocal' },
         { text: 'Proxima du Centaure', position: sky(217.429, -62.68, 4.24), group: 'proxima' },
-        { text: 'Soleil — vous êtes ici', position: new THREE.Vector3(), group: 'sun' },
     ];
 }
 
@@ -100,6 +101,8 @@ export class MilkyWayWorld {
         this.systemPoints = null;
         this.systemPositions = new Float32Array(3);
         this.labelSprites = [];
+        this.systemsShown = true;
+        this.tmp = new THREE.Vector3();
     }
 
     build() {
@@ -225,6 +228,11 @@ export class MilkyWayWorld {
             sprite.material.opacity = v;
             sprite.visible = v > 0.01;
         }
+        this.arrangeLabels(camera);
+        this.systemsShown = o.systems > 0.01;
+        this.systemPoints.material.opacity = o.systems;
+        this.systemPoints.material.size = THREE.MathUtils.lerp(SYSTEM_MARKER_SIZE_FAR, SYSTEM_MARKER_SIZE, o.systems); // serrés, ils rapetissent
+        this.systemPoints.visible = this.systemsShown;
         this.sunMarker.material.opacity = 1 - o.hyg;
         // halo de 1 400 al : vu de loin seulement (il remplirait l'écran de près)
         this.sgr.material.opacity = 0.7 * o.labelsGalaxy;
@@ -232,6 +240,27 @@ export class MilkyWayWorld {
         const background = this.layers.get('background');
         background.position.copy(camera.position);
         background.scale.setScalar(camera.far * 0.5);
+    }
+
+    /** Étiquette à droite du repère, sinon à gauche ; cachée si elle en recouvre une autre ou sort de l'écran. */
+    arrangeLabels(camera) {
+        const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        const placed = [];
+        const fits = ([x0, y0, x1, y1]) => x0 >= -1 && x1 <= 1
+            && placed.every((p) => x1 < p[0] || x0 > p[2] || y1 < p[1] || y0 > p[3]);
+        for (const sprite of this.labelSprites) {
+            if (!sprite.visible) continue;
+            const { x, y, z } = this.tmp.copy(sprite.position).project(camera);
+            const width = sprite.scale.x / (tan * camera.aspect), half = sprite.scale.y / tan / 2;
+            const gap = 1.6 * half / camera.aspect;
+            const right = [x + gap, y - half, x + gap + width, y + half];
+            const left = [x - gap - width, y - half, x - gap, y + half];
+            const box = z > -1 && z < 1 ? [right, left].find(fits) : null;
+            sprite.visible = !!box;
+            if (!box) continue;
+            placed.push(box);
+            sprite.center.set(box === right ? -gap / width : 1 + gap / width, 0.5);
+        }
     }
 
     /** Un point par système ayant une position galactique ; même liste → rien ne change. */
@@ -276,10 +305,10 @@ export class MilkyWayWorld {
         this.root.add(this.systemPoints);
     }
 
-    /** Systèmes projetés à moins de `radiusPx` px CSS du curseur, du plus proche au plus lointain. */
+    /** Systèmes projetés à moins de `radiusPx` px CSS du curseur, du plus proche au plus lointain ; de très loin, le Soleil seul. */
     pickSystems(camera, cursor, viewport, radiusPx = 14) {
         const hits = pickOnScreen({ positions: this.systemPositions, camera, cursor, viewport, radiusPx });
-        return hits.map(({ index, distPx }) => {
+        return hits.filter(({ index }) => this.systemsShown || !this.systems[index]).map(({ index, distPx }) => {
             const s = this.systems[index];
             if (!s) return { systemId: 'solar', name: 'Soleil', distanceLy: 0, distPx };
             return { systemId: s.id, name: s.name, distanceLy: s.distanceLy ?? Math.hypot(s.galactic.x, s.galactic.y, s.galactic.z), distPx };

@@ -80,6 +80,43 @@ describe('MilkyWayWorld', () => {
         expect(world.layerMaterial('glow').opacity).toBeCloseTo(1, 5);
     });
 
+    test('de très loin, les systèmes à planètes s’effacent (ils formaient un paquet) et seul le Soleil reste cliquable', () => {
+        const { world, camera } = makeWorld();
+        world.setSystems(makeSystems(50));
+        aim(camera, [0, 40000, 40000], [0, 0, 0]);
+        world.update(frame, camera, { distance: 56000 });
+        expect(world.systemPoints.visible).toBe(false);
+        const hits = world.pickSystems(camera, { x: 400, y: 300 }, { width: 800, height: 600 });
+        expect(hits.map((h) => h.systemId)).toEqual(['solar']);
+        aim(camera, [0, 600, 600], [0, 0, 0]);
+        world.update(frame, camera, { distance: 850 });
+        expect(world.systemPoints.visible).toBe(true);
+        expect(world.systemPoints.material.opacity).toBe(1);
+    });
+
+    test('étiquettes : jamais l’une sur l’autre ni coupées par le bord ; le Soleil passe en premier', () => {
+        const { world, camera } = makeWorld();
+        camera.aspect = 390 / 664;
+        camera.updateProjectionMatrix();
+        for (const d of [40000, 80000, 200000]) {
+            aim(camera, [26000, d, d / 2], [26000, 0, 0]);
+            world.update(frame, camera, { distance: d });
+            const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+            const boxes = world.labelSprites.filter((s) => s.visible).map((s) => {
+                const p = s.position.clone().project(camera);
+                const w = s.scale.x / (tan * camera.aspect), h = s.scale.y / tan;
+                const x = p.x - s.center.x * w;
+                return [x, p.y - h / 2, x + w, p.y + h / 2];
+            });
+            if (d === 200000) expect(world.labelSprites[0].visible).toBe(true); // plus près, le Soleil est hors du cadre
+            boxes.forEach((a, i) => {
+                expect(a[0]).toBeGreaterThanOrEqual(-1);
+                expect(a[2]).toBeLessThanOrEqual(1);
+                boxes.slice(i + 1).forEach((b) => expect(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]).toBe(true));
+            });
+        }
+    });
+
     test('fond centré sur la caméra', () => {
         const { world, camera } = makeWorld();
         aim(camera, [100, 200, 300], [0, 0, 0]);

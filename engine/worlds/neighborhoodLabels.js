@@ -44,6 +44,10 @@ export function makeLabelSprite(text) {
     ctx.fillStyle = 'rgba(232,236,245,0.85)';
     ctx.shadowColor = 'rgba(0,0,0,0.9)';
     ctx.shadowBlur = 6;
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)'; // contour : lisible sur le bulbe lumineux
+    ctx.lineWidth = 5;
+    ctx.lineJoin = 'round';
+    ctx.strokeText?.(text, 8, 29);
     ctx.fillText(text, 8, 29);
     const texture = new THREE.CanvasTexture(canvas);
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthWrite: false, depthTest: false, sizeAttenuation: false, transparent: true }));
