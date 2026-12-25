@@ -67,6 +67,8 @@ describe('GalaxyTransition', () => {
         marker.position.set(30, 0, 10);
         const t = new GalaxyTransition(camera, controls);
         expect(t.startApproach(marker, 'exo_a')).toBe(true);
+        const v = new GalaxyTransition(camera, controls);
+        expect(v.startApproach(new THREE.Vector3(30, 0, 10), 'exo_v')).toBe(true); // position seule acceptée
         let result = null;
         for (let i = 0; i < 200 && !result?.done; i++) result = t.update({ deltaFrames: 1 });
         expect(result.done).toBe('exo_a');
@@ -91,7 +93,7 @@ describe('SpaceEngine — transitions', () => {
         engine.setData({ planets: [], starSystems: systems });
         const selects = [];
         engine.on('select', (e) => selects.push(e));
-        engine.transition.startApproach(engine.galaxy.getStarMarker(systems[0].id), systems[0].id);
+        engine.transition.startApproach(engine.milkyWay.getSystemPosition(systems[0].id), systems[0].id);
         for (let i = 0; i < 10; i++) advance();
         expect(engine.transition.phase).toBe('galaxy-approach');
         engine.setView({ system: systems[1].id });
@@ -110,7 +112,7 @@ describe('SpaceEngine — transitions', () => {
         const overlays = [];
         engine.on('select', (e) => selects.push(e));
         engine.on('overlay', (o) => overlays.push(o));
-        engine.transition.startApproach(engine.galaxy.getStarMarker('solar'), 'solar');
+        engine.transition.startApproach(engine.milkyWay.getSystemPosition('solar'), 'solar');
         for (let i = 0; i < 200 && !selects.length; i++) advance();
         expect(selects).toEqual([{ type: 'galaxy-star', id: 'solar', systemId: 'solar' }]);
         engine.setView({ system: 'solar' });

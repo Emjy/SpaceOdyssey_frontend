@@ -111,13 +111,7 @@ export class CameraRig {
             camera.up.set(0, 1, 0);
             camera.position.copy(position);
             camera.lookAt(controls.target);
-            Object.assign(controls, {
-                enabled: true,
-                enableZoom: false,
-                screenSpacePanning: true,
-                mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE },
-                touches: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE },
-            });
+            this.applyMilkyWayControls();
             this.holdDistance();
             this.updateClipPlanes();
             controls.update();
@@ -213,6 +207,38 @@ export class CameraRig {
         camera.position.copy(controls.target).add(offset);
         this.targetDist = newDist;
         return true;
+    }
+
+    /** Gestes de la Voie lactée : glisser = se déplacer, clic droit = tourner, molette gérée par zoomAt. */
+    applyMilkyWayControls() {
+        Object.assign(this.controls, {
+            enabled: true,
+            enableZoom: false,
+            enablePan: true,
+            enableRotate: true,
+            screenSpacePanning: true,
+            mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE },
+            touches: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE },
+        });
+    }
+
+    /** Gestes d'un système : glisser = tourner autour de la cible, pas de déplacement. */
+    applySystemControls() {
+        Object.assign(this.controls, {
+            enablePan: false,
+            mouseButtons: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN },
+            touches: { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN },
+        });
+        this.resetClipPlanes();
+    }
+
+    /** Plans de coupe des systèmes (unités de scène des systèmes). */
+    resetClipPlanes() {
+        const { camera } = this;
+        if (camera.near === 0.005 && camera.far === 2000) return;
+        camera.near = 0.005;
+        camera.far = 2000;
+        camera.updateProjectionMatrix();
     }
 
     /** Applique clipPlanesFor ; ne recalcule la projection que si near ou far change de plus de 10 %. */

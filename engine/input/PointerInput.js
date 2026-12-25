@@ -12,13 +12,15 @@ export class PointerInput {
      *           onHover: (hit: object|null, pos: {x:number,y:number}|null) => void,
      *           onClick: (userData: object, hit: object) => void, onGalaxyDrag: (dx: number) => void,
      *           onZoom: (ndcX: number, ndcY: number, sign: number) => void,
-     *           onInteract?: () => void }} options
+     *           onInteract?: () => void,
+     *           onPointerClick?: (pos: {x:number,y:number}, hit: object|null) => boolean }} options
+     *   onPointerClick : appelé à chaque clic (px CSS) ; renvoie true s'il a traité le clic.
      */
-    constructor(element, { getObjects, camera, onHover, onClick, onGalaxyDrag, onZoom, onInteract = () => {} }) {
+    constructor(element, { getObjects, camera, onHover, onClick, onGalaxyDrag, onZoom, onInteract = () => {}, onPointerClick = () => false }) {
         this.element = element;
         this.getObjects = getObjects;
         this.camera = camera;
-        this.cb = { onHover, onClick, onGalaxyDrag, onZoom, onInteract };
+        this.cb = { onHover, onClick, onGalaxyDrag, onZoom, onInteract, onPointerClick };
         this.raycaster = new THREE.Raycaster();
         this.ndc = new THREE.Vector2();
         this.down = false;
@@ -97,6 +99,9 @@ export class PointerInput {
         this.element.style.cursor = 'grab';
         if (!down || moved) return;
         const hit = this.pick(e.clientX, e.clientY);
+        const rect = this.element.getBoundingClientRect();
+        // clic en px CSS d'abord (prise en espace écran de la Voie lactée), sinon objet touché
+        if (this.cb.onPointerClick({ x: e.clientX - rect.left, y: e.clientY - rect.top }, hit)) return;
         if (hit) this.cb.onClick(hit.object.userData, hit);
     }
 
