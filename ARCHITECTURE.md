@@ -52,9 +52,14 @@ Toute la Voie lactée est **un seul espace** à 1 unité de scène = 1 al ; cent
 - `hooks/useFocusManager.js` — sélection / focus des objets (`focusNeighborhood` : retour dans la
   Voie lactée et vol vers le Soleil, via `flyNeighborhoodNonce`).
 - `components/NeighborhoodPanel.js` — « Recherche d'étoiles » (étoiles HYG et systèmes, `lib/search.js`),
-  compteur de voyage, fiche d'arrivée ; affiché dans la Voie lactée.
-- `components/MilkyWayControls.js` — vols vers les vues clés (vue d'ensemble, par la tranche, Soleil,
-  voisinage) ; `components/PickList.js` — liste de choix quand plusieurs systèmes sont sous le clic.
+  repliée en un bouton, ouverte d'office pendant un voyage et à l'arrivée ; compteur de voyage, fiche
+  d'arrivée ; affiché dans la Voie lactée.
+- `components/ViewToolbar.js` — barre des vues, en bas au centre, selon le contexte : Voie lactée (vue
+  d'ensemble, par la tranche, Soleil, voisinage) ou système visité (vue par défaut, de face, du dessus,
+  zone habitable) ; `components/PickList.js` — liste de choix quand plusieurs systèmes sont sous le clic.
+- Mise en page : sur ordinateur, fil d'Ariane légendé puis choix Vue orbitale / Catalogue en haut à gauche,
+  fiche à droite, recherche en bas à gauche ; sous 980 px, une rangée unique en bas (recherche, vues,
+  fiche) et des panneaux qui s'ouvrent au-dessus.
 
 ## Moteur 3D (`engine/`)
 
