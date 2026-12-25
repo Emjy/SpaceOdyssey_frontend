@@ -13,6 +13,7 @@ import NavigationMenu   from './NavigationMenu';
 import Informations     from './Informations';
 import CatalogView      from './catalog/CatalogView';
 import InfinityLoader   from './InfinityLoader';
+import usePreventPageZoom from '../hooks/usePreventPageZoom';
 
 const SpaceScene = dynamic(() => import('./SpaceScene'), { ssr: false });
 
@@ -65,6 +66,7 @@ export default function HomePage() {
 
     const selectedExternalGalaxy = infos?.bodyType === 'Galaxy' && infos?.id !== 'milkyway' ? infos : null;
     const orbitalGalaxyImage = selectedExternalGalaxy?.image ?? selectedExternalGalaxy?.orbitalImage ?? null;
+    usePreventPageZoom();
     const isCatalog = viewMode === 'catalog';
     // Catalogue : rechoisir la lune affichée ne la désélectionne pas (le carrousel resterait sans lune)
     const focusMoonInCatalog = useCallback((moon, planet) => focusMoon(moon, planet, { toggle: false }), [focusMoon]);

@@ -85,4 +85,20 @@ describe('relief procédural des lunes', () => {
         const q = p.clone().add(new THREE.Vector3(1e-4, 0, 0)).normalize();
         expect(Math.abs(h(p.x, p.y, p.z) - h(q.x, q.y, q.z))).toBeLessThan(0.02);
     });
+
+    test('lunes glacées (couleur très claire) un peu assombries : pas de blanc brûlé, teinte bleutée gardée', () => {
+        const mean = (hex) => {
+            const { albedo } = renderMoonMaps('daphnis', hex, W, H);
+            let r = 0, g = 0, b = 0; const n = W * H;
+            for (let i = 0; i < n; i++) { r += albedo[i * 4]; g += albedo[i * 4 + 1]; b += albedo[i * 4 + 2]; }
+            return [r / n, g / n, b / n];
+        };
+        const ice = mean('#cce0f2'); // couleur des lunes glacées (densité < 1,3)
+        const lum = 0.2126 * ice[0] + 0.7152 * ice[1] + 0.0722 * ice[2];
+        expect(lum).toBeLessThan(150);
+        expect(lum).toBeGreaterThan(115);
+        expect(ice[2]).toBeGreaterThan(ice[0]); // reste bleutée
+        const rock = mean('#998c84'); // une lune rocheuse ne change pas
+        expect(Math.abs(rock[0] - 0x99 * 0.8)).toBeLessThan(20);
+    });
 });

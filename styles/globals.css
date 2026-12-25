@@ -127,3 +127,20 @@ video {
         --scene-credit-bottom: 70px;
     }
 }
+
+/* iOS agrandit la page au toucher d'un champ en dessous de 16 px : jamais sur écran tactile */
+@media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+        font-size: max(16px, 1em) !important;
+    }
+}
+
+/* Pas de pincement ni de rebond sur l'interface : seules les zones qui défilent défilent */
+html,
+body {
+    overflow: hidden;
+    touch-action: pan-x pan-y;
+    overscroll-behavior: none;
+}

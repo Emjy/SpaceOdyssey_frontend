@@ -713,22 +713,13 @@
         align-items: flex-start;
     }
 
-    /* une seule ligne qui défile horizontalement si le chemin est long */
+    /* Chemin long : retour à la ligne. Pas de défilement horizontal : avec le flou d'arrière-plan,
+       Safari découperait les menus déroulants à la hauteur du bandeau. */
     .topNav {
-        gap: 2px;
+        gap: 2px 4px;
         padding: 4px 8px;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        scrollbar-width: none;
-    }
-
-    .topNav::-webkit-scrollbar {
-        display: none;
-    }
-
-    .navGroup,
-    .navChevron {
-        flex: 0 0 auto;
+        flex-wrap: wrap;
+        border-radius: 22px;
     }
 
     .navTrigger {
@@ -753,7 +744,9 @@
         right: 0;
         min-width: 0;
         top: calc(100% + 8px);
-        max-height: min(420px, 60dvh);
+        /* jamais sous le clavier : hauteur visible réelle (--vv-h, posée par NavigationMenu) */
+        max-height: min(420px, calc(var(--vv-h, 100dvh) - var(--top-chrome-h, 120px) - 12px));
+        min-height: 160px;
     }
 
     .modeTabs {
