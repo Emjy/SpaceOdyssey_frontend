@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import { getNiceScaleKm, formatGalaxyDistance, formatScaleExponent } from '../../components/catalog/scale';
 import { getSpectralClass } from '../../components/catalog/visuals';
 
@@ -85,5 +85,29 @@ describe('lunes irrégulières du catalogue', () => {
         const { container } = render(<BodyVisual body={{ id: 'lune', englishName: 'Moon', meanRadius: 1737 }} kind="moon" size={80} />);
         expect(container.querySelector('img[src*="/shape/"]')).toBeNull();
         expect(container.querySelector('[class*="sphereSurface"]')).not.toBeNull();
+    });
+});
+
+describe('CatalogHeader sur téléphone', () => {
+    beforeEach(() => {
+        window.matchMedia = () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} });
+    });
+    afterEach(() => { delete window.matchMedia; });
+
+    test('tris et filtres rangés derrière un bouton, fermés au toucher à côté', () => {
+        const CatalogHeader = require('../../components/catalog/CatalogHeader').default;
+        const onSort = jest.fn();
+        render(
+            <CatalogHeader title="Étoiles" count="3 systèmes" sorts={[['size', 'Taille']]} sort="size" sortDir="asc" onSort={onSort} activeFilters={1}>
+                {() => <button type="button">Jaune</button>}
+            </CatalogHeader>,
+        );
+        expect(screen.queryByText('Jaune')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Trier et filtrer (1)' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Trier par Taille' }));
+        expect(onSort).toHaveBeenCalledWith('size');
+        expect(screen.getByText('Jaune')).toBeTruthy();
+        fireEvent.pointerDown(document.body);
+        expect(screen.queryByText('Jaune')).toBeNull();
     });
 });

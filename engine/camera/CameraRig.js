@@ -10,7 +10,7 @@ const MAX_APPROACH_PER_S = 1.5;
 
 // Voie lactée (1 unité = 1 al) : de 0,5 al d'une étoile à la galaxie entière.
 export const MIN_DIST_MILKYWAY = 0.5;
-export const MAX_DIST_MILKYWAY = 150000;
+export const MAX_DIST_MILKYWAY = 115000; // à peine plus que la vue d'ensemble : la galaxie remplit toujours l'écran
 export const ZOOM_STEP_MILKYWAY = 0.07;
 const GALACTIC_CENTER = new THREE.Vector3(26000, 0, 0);
 

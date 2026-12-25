@@ -3,11 +3,20 @@
 import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import styles from '../../styles/CatalogView.module.css';
+import CatalogHeader from './CatalogHeader';
 import CarouselRow, { CAROUSEL_VISIBLE_RADIUS_STARS } from './CarouselRow';
 import { SPECTRAL_LABELS, getSpectralClass } from './visuals';
-import { getStarRelativeScale } from './scale';
+import { getFocusDiameter, getStarRelativeScale } from './scale';
+import useViewportSize from '../../hooks/useViewportSize';
 
 const StarCanvas = dynamic(() => import('./StarCanvas'), { ssr: false });
+
+const SORTS = [['temperature', 'Température'], ['size', 'Taille'], ['planets', 'Planètes'], ['name', 'Nom']];
+/** « Étoile jaune » → « Jaune ». */
+const shortColor = (cls) => {
+    const label = (SPECTRAL_LABELS[cls] ?? cls).replace(/^(Étoile|Naine) /, '');
+    return label[0].toUpperCase() + label.slice(1);
+};
 
 /**
  * Niveau « Étoiles » du catalogue : tri, recherche et filtres (type spectral, zone habitable,
@@ -21,6 +30,8 @@ export default function StarsLevel({
     const [filterSpectral, setFilterSpectral] = useState(''); // 'O'|'B'|'A'|'F'|'G'|'K'|'M'|''
     const [filterHZ, setFilterHZ]             = useState(false);
     const [filterPlanetsMin, setFilterPlanetsMin] = useState(0);
+
+    const focusDiameter = getFocusDiameter(300, useViewportSize());
 
     const sortedSystems = useMemo(() => {
         const systems = [...allSystems];
@@ -61,65 +72,65 @@ export default function StarsLevel({
 
     return (
         <>
-            <div className={styles.sectionHeader}>
-                <span className={styles.sectionTitle}>Étoiles</span>
-                <span className={styles.count}>{sortedSystems.length} systèmes</span>
-                <div className={styles.sortControls}>
-                    {[['temperature', 'Froid → chaud'], ['size', 'Taille'], ['planets', 'Planètes'], ['name', 'Nom']].map(([key, label]) => (
-                        <button
-                            key={key}
-                            className={`${styles.sortBtn} ${starSort === key ? styles.sortBtnActive : ''}`}
-                            onClick={() => onSortChange(key)}
-                            type="button"
-                            aria-label={`Trier par ${label}`}
-                        >
-                            {label}{starSort === key ? (starSortDir === 'asc' ? ' ↑' : ' ↓') : ''}
-                        </button>
-                    ))}
-                </div>
-            </div>
-            <div className={styles.filtersBar}>
-                <input
-                    className={styles.searchInput}
-                    type="text"
-                    placeholder="Rechercher…"
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    aria-label="Rechercher un système"
-                />
-                <div className={styles.filterChips}>
-                    {['M','K','G','F','A','B','O'].map(cls => (
-                        <button
-                            key={cls}
-                            type="button"
-                            className={`${styles.filterChip} ${filterSpectral === cls ? styles.filterChipActive : ''}`}
-                            onClick={() => setFilterSpectral(v => v === cls ? '' : cls)}
-                            aria-label={`Type spectral ${cls}`}
-                        >
-                            {cls}
-                        </button>
-                    ))}
-                    <button
-                        type="button"
-                        className={`${styles.filterChip} ${filterHZ ? styles.filterChipActive : ''}`}
-                        onClick={() => setFilterHZ(v => !v)}
-                        aria-label="Zone habitable"
-                    >
-                        HZ
-                    </button>
-                    {[2, 5, 8].map(n => (
-                        <button
-                            key={n}
-                            type="button"
-                            className={`${styles.filterChip} ${filterPlanetsMin === n ? styles.filterChipActive : ''}`}
-                            onClick={() => setFilterPlanetsMin(v => v === n ? 0 : n)}
-                            aria-label={`Au moins ${n} planètes`}
-                        >
-                            {n}+ ♁
-                        </button>
-                    ))}
-                </div>
-            </div>
+            <CatalogHeader
+                title="Étoiles"
+                count={`${sortedSystems.length} système${sortedSystems.length > 1 ? 's' : ''}`}
+                sorts={SORTS}
+                sort={starSort}
+                sortDir={starSortDir}
+                onSort={onSortChange}
+                activeFilters={[searchQuery.trim(), filterSpectral, filterHZ, filterPlanetsMin].filter(Boolean).length}
+            >
+                {(compact) => (
+                    <div className={styles.filtersBar}>
+                        <input
+                            className={styles.searchInput}
+                            type="text"
+                            placeholder="Rechercher…"
+                            value={searchQuery}
+                            onChange={e => setSearchQuery(e.target.value)}
+                            aria-label="Rechercher un système"
+                        />
+                        {compact && <div className={styles.toolsLabel}>Filtrer</div>}
+                        <div className={styles.filterChips}>
+                            {['M','K','G','F','A','B','O'].map(cls => (
+                                <button
+                                    key={cls}
+                                    type="button"
+                                    className={`${styles.filterChip} ${filterSpectral === cls ? styles.filterChipActive : ''}`}
+                                    onClick={() => setFilterSpectral(v => v === cls ? '' : cls)}
+                                    aria-label={`Type spectral ${cls}`}
+                                    aria-pressed={filterSpectral === cls}
+                                >
+                                    {compact ? shortColor(cls) : cls}
+                                </button>
+                            ))}
+                            <button
+                                type="button"
+                                className={`${styles.filterChip} ${filterHZ ? styles.filterChipActive : ''}`}
+                                onClick={() => setFilterHZ(v => !v)}
+                                aria-label="Zone habitable"
+                                aria-pressed={filterHZ}
+                            >
+                                {compact ? 'Zone habitable' : 'HZ'}
+                            </button>
+                            {[2, 5, 8].map(n => (
+                                <button
+                                    key={n}
+                                    type="button"
+                                    className={`${styles.filterChip} ${filterPlanetsMin === n ? styles.filterChipActive : ''}`}
+                                    onClick={() => setFilterPlanetsMin(v => v === n ? 0 : n)}
+                                    aria-label={`Au moins ${n} planètes`}
+                                    aria-pressed={filterPlanetsMin === n}
+                                >
+                                    {compact ? `${n}+ planètes` : `${n}+ ♁`}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+            </CatalogHeader>
+            {sortedSystems.length === 0 && <div className={styles.empty}>Aucune étoile ne correspond à ces filtres.</div>}
             <CarouselRow
                 items={sortedSystems}
                 getKey={(sys) => sys.id}
@@ -130,16 +141,16 @@ export default function StarsLevel({
                     const radiusKm = sys?.starInfo?.meanRadius ?? (sys?.isSolar ? 695700 : null);
                     return Number.isFinite(radiusKm) ? radiusKm * 2 : null;
                 }}
-                focusDiameter={300}
+                focusDiameter={focusDiameter}
                 visibleRadius={CAROUSEL_VISIBLE_RADIUS_STARS}
                 edgeGap={120}
                 getRenderedSize={(sys, centeredKey, ctx) => {
                     const relativeScale = getStarRelativeScale(sys, centeredKey, sortedSystems);
                     const distance = ctx?.distanceFromCenter ?? 0;
-                    if (distance === 0) return 300;
+                    if (distance === 0) return focusDiameter;
                     // Étoiles adjacentes : taille relative au focus, plafonnée
-                    const scaled = 300 * Math.min(Math.max(relativeScale, 0.2), 0.6);
-                    return Math.max(Math.round(scaled), 100);
+                    const scaled = focusDiameter * Math.min(Math.max(relativeScale, 0.2), 0.6);
+                    return Math.max(Math.round(scaled), focusDiameter / 3);
                 }}
                 renderItem={(sys, { isCentered, renderedSize }) => {
                     const temp = sys.starInfo?.avgTemp ?? (sys.isSolar ? 5778 : null);

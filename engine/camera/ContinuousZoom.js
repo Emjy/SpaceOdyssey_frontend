@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { SYSTEM_REACH } from './Navigator';
 import { MAX_DIST_SOLAR, ZOOM_STEP, ZOOM_STEP_MILKYWAY } from './CameraRig';
 import { GALACTIC_CENTER } from '../worlds/MilkyWayWorld';
 import { getObjectRenderRadius, getDistanceForScreenFraction } from '../scale/screenFraction';
@@ -158,12 +157,14 @@ export class ContinuousZoom {
             const after = rig.distance();
             // très loin, la galaxie revient d'elle-même au centre de l'écran
             if (after > RECENTER_FROM_LY) rig.recenter(GALACTIC_CENTER, Math.min(1, 2 * (1 - before / after)));
+            engine.navigator.confine();
             return;
         }
         const star = this.target((cursor) => this.findStar(cursor));
         const before = rig.distance();
         rig.zoomAt(ndc.x, ndc.y, step, { mode: 'milkyway', anchor: star?.position() ?? null });
         if (star && rig.distance() < PULL_DISTANCE_LY) rig.recenter(star.position(), Math.min(1, 1.5 * (1 - rig.distance() / before)));
+        if (!star) engine.navigator.confine();
         if (star?.systemId) engine.approachSystem(star.systemId);
     }
 
@@ -310,7 +311,7 @@ export class ContinuousZoom {
     groundPoint() {
         const { camera, controls } = this.engine;
         this.raycaster.setFromCamera(this.pointer.set(this.ndc.x, this.ndc.y), camera);
-        return this.raycaster.ray.intersectPlane(ORBITS, this.ground)?.clampLength(0, SYSTEM_REACH) ?? controls.target;
+        return this.raycaster.ray.intersectPlane(ORBITS, this.ground)?.clampLength(0, this.engine.navigator.systemReach()) ?? controls.target;
     }
 
     nearStar() {

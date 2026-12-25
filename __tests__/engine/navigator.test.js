@@ -56,6 +56,38 @@ describe('Navigator', () => {
         engine.dispose();
     });
 
+    test('dans un système, on ne dépasse pas la dernière planète', () => {
+        const { engine } = setup();
+        const farthest = Math.max(...engine.getPlanetEntries().map(({ mesh }) => mesh.getWorldPosition(new THREE.Vector3()).length()));
+        for (let i = 0; i < 400; i++) engine.interaction.onMove(100, 0);
+        expect(engine.controls.target.length()).toBeLessThanOrEqual(farthest * 1.15 + 0.001);
+        engine.dispose();
+    });
+
+    test.each([[1, 0], [-1, 0], [0, 1], [0, -1]])('galaxie : glisser sans fin (%i, %i) garde la galaxie à l’écran, vue de haut ou par la tranche', (sx, sy) => {
+        for (const view of ['milkyway-overview', 'milkyway-edge']) {
+            const { engine } = setup(null);
+            engine.camera.aspect = 390 / 664;
+            engine.rig.preset(view);
+            for (let i = 0; i < 300; i++) engine.interaction.onMove(sx * 60, sy * 60);
+            engine.camera.updateMatrixWorld();
+            const center = new THREE.Vector3(26000, 0, 0).project(engine.camera);
+            expect(Math.abs(center.x)).toBeLessThan(1);
+            expect(Math.abs(center.y)).toBeLessThan(1);
+            engine.dispose();
+        }
+    });
+
+    test('galaxie : le zoom arrière s’arrête près de la vue d’ensemble, même en portrait', () => {
+        const { engine, frame } = setup(null);
+        engine.camera.aspect = 390 / 664;
+        engine.rig.preset('milkyway-overview');
+        const overview = engine.rig.distance();
+        for (let i = 0; i < 200; i++) { engine.interaction.onZoom(0, 0, 1); frame(3); }
+        expect(engine.rig.distance()).toBeLessThan(overview * 1.15);
+        engine.dispose();
+    });
+
     test('pivoter garde la distance et la cible', () => {
         const { engine, frame } = setup();
         const distance = engine.rig.distance();

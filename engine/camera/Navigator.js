@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GALACTIC_CENTER } from '../worlds/MilkyWayWorld';
 
 /**
  * Déplacement et rotation de la vue au doigt ou à la souris, identiques à toutes les échelles :
@@ -13,7 +14,11 @@ const REST_PX_PER_MS = 0.01;
 const MAX_FLING_PX_PER_MS = 2.5;
 const POLAR = [0.001, Math.PI - 0.001];
 const GROUND_MIN_COS = 0.42;         // vue rasante : on glisse dans le plan de l'écran, pas sur le plan des orbites
-export const SYSTEM_REACH = 110;            // le système ne se perd jamais de vue
+const SYSTEM_REACH = [20, 110];       // le point regardé ne dépasse pas la dernière planète
+const REACH_MARGIN = 1.15;
+const GALAXY_REACH_LY = 42000;       // … ni, dans la galaxie, le bout des bras spiraux
+const GALAXY_HEIGHT_LY = 4000;       // ni l'épaisseur du disque (plus large de loin, pour les vues par la tranche)
+const GALAXY_HEIGHT_VIEW = 0.2;
 const EDGE = 0.8;                    // astre suivi à 80 % du bord : il est libéré
 
 export class Navigator {
@@ -92,20 +97,39 @@ export class Navigator {
         this.right.setFromMatrixColumn(camera.matrix, 0);
         this.up.setFromMatrixColumn(camera.matrix, 1);
         let vertical = 1;
-        const inSystem = !engine.isMilkyWayMode();
-        if (inSystem) {
-            // sur le plan des orbites, pour que la rotation suivante tourne autour d'un point du système
-            const cos = Math.abs(this.offset.subVectors(camera.position, controls.target).normalize().y);
-            if (cos > GROUND_MIN_COS) {
-                this.up.setY(0).normalize();
-                vertical = 1 / cos;
-            }
+        // sur le plan des orbites ou de la galaxie, pour que la rotation suivante tourne autour d'un point qui s'y trouve
+        const cos = Math.abs(this.offset.subVectors(camera.position, controls.target).normalize().y);
+        if (cos > GROUND_MIN_COS) {
+            this.up.setY(0).normalize();
+            vertical = 1 / cos;
         }
         const scale = engine.rig.distance() * unit;
         this.shift.copy(this.right).multiplyScalar(-dx * scale).addScaledVector(this.up, dy * scale * vertical);
-        if (inSystem) this.shift.add(controls.target).clampLength(0, SYSTEM_REACH).sub(controls.target);
         controls.target.add(this.shift);
         camera.position.add(this.shift);
+        this.confine();
+    }
+
+    /** Rayon du système ouvert : on ne regarde pas au-delà de sa dernière planète. */
+    systemReach() {
+        const orbits = this.engine.getPlanetEntries().map(({ mesh }) => mesh.getWorldPosition(this.offset).length());
+        return THREE.MathUtils.clamp(Math.max(0, ...orbits) * REACH_MARGIN, ...SYSTEM_REACH);
+    }
+
+    /** Ramène le point regardé (et la caméra avec lui) dans le système ou dans la galaxie : on ne se perd pas dans le vide. */
+    confine() {
+        const { camera, controls, rig } = this.engine;
+        const point = this.shift.copy(controls.target);
+        if (this.engine.isMilkyWayMode()) {
+            const height = Math.max(GALAXY_HEIGHT_LY, GALAXY_HEIGHT_VIEW * rig.distance());
+            const y = THREE.MathUtils.clamp(point.y, -height, height);
+            point.sub(GALACTIC_CENTER).setY(0).clampLength(0, GALAXY_REACH_LY).add(GALACTIC_CENTER).setY(y);
+        } else {
+            point.clampLength(0, this.systemReach());
+        }
+        point.sub(controls.target);
+        controls.target.add(point);
+        camera.position.add(point);
     }
 
     /** Pivote autour de la cible ; `twist` : rotation des deux doigts (radians, sens horaire à l'écran). */

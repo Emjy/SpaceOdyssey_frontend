@@ -69,7 +69,8 @@ la scène apparaît tout de suite, les données la complètent à leur arrivée.
 - Mise en page : sur ordinateur, fil d'Ariane légendé puis choix Vue orbitale / Catalogue en haut à gauche,
   fiche à droite, recherche en bas à gauche. Sous 980 px, une rangée unique en bas (recherche, vues, fiche)
   et, en haut, une seule ligne (`CompactNav`) : l'astre choisi et son chemin, puis 3D / Catalogue ; toucher
-  l'astre ouvre un panneau avec un onglet par niveau (galaxies, étoiles, planètes, lunes).
+  l'astre ouvre un panneau avec un onglet par niveau (galaxies, étoiles, planètes, lunes). Dans le catalogue, tris et filtres sont derrière un
+  bouton (`CatalogHeader`).
 
 ## Moteur 3D (`engine/`)
 

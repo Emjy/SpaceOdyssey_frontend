@@ -11,14 +11,14 @@ function makeRig() {
 }
 
 describe('CameraRig : mode Voie lactée', () => {
-    test('bornes 0,5 – 150 000 al, cran de 7 %', () => {
-        expect([MIN_DIST_MILKYWAY, MAX_DIST_MILKYWAY, ZOOM_STEP_MILKYWAY]).toEqual([0.5, 150000, 0.07]);
+    test('bornes 0,5 – 115 000 al, cran de 7 %', () => {
+        expect([MIN_DIST_MILKYWAY, MAX_DIST_MILKYWAY, ZOOM_STEP_MILKYWAY]).toEqual([0.5, 115000, 0.07]);
         const { rig, camera } = makeRig();
         camera.position.set(0, 100000, 0);
         let steps = 0;
         while (rig.zoomAt(0, 0, 1, { mode: 'milkyway' })) steps++;
-        expect(rig.distance()).toBeLessThanOrEqual(150000);
-        expect(rig.distance()).toBeGreaterThan(150000 / 1.15);
+        expect(rig.distance()).toBeLessThanOrEqual(115000);
+        expect(rig.distance()).toBeGreaterThan(115000 / 1.15);
         steps = 0;
         while (rig.zoomAt(0, 0, -1, { mode: 'milkyway' })) steps++;
         expect(rig.distance()).toBeGreaterThanOrEqual(0.5);
@@ -79,8 +79,8 @@ describe('CameraRig : mode Voie lactée', () => {
 
     test('plans de coupe adaptés aux extrêmes', () => {
         expect(clipPlanesFor(0.5).near).toBeLessThanOrEqual(0.0005);
-        expect(clipPlanesFor(150000).far).toBeGreaterThanOrEqual(600000 * 0.9);
-        expect(clipPlanesFor(150000).near).toBeLessThanOrEqual(50);
+        expect(clipPlanesFor(115000).far).toBeGreaterThanOrEqual(600000 * 0.9);
+        expect(clipPlanesFor(115000).near).toBeLessThanOrEqual(50);
     });
 
     test('updateClipPlanes : projection recalculée seulement au-delà de 10 %', () => {

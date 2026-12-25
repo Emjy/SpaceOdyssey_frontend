@@ -7,11 +7,14 @@ import { displayName } from '../../lib/bodyNames';
 import { GALAXIES, isGalaxyOverviewSelection } from '../../data/galaxies';
 import { SOLAR_COLORS, VISUAL_TYPE_LABELS, getBodyVisual } from './visuals';
 import { safeSize, formatGalaxyAngularSize, formatGalaxyStarCount, formatGalaxySizeKly, formatGalaxyDistance, getPlanetRelativeScale, getMoonRelativeScale, getFocusDiameter } from './scale';
+import CatalogHeader from './CatalogHeader';
 import CarouselRow from './CarouselRow';
 import BodyVisual from './BodyVisual';
 import GalaxyVisual from './GalaxyVisual';
 import StarsLevel from './StarsLevel';
 import useViewportSize from '../../hooks/useViewportSize';
+
+const PLANET_SORTS = [['distance', 'Distance'], ['size', 'Taille'], ['mass', 'Masse']];
 
 // ── Composant principal ───────────────────────────────────────────────────
 
@@ -32,7 +35,7 @@ export default function CatalogView({
     focusMoon,
 }) {
     const overlayRef = useRef(null);
-    const skipMilkyWaySyncRef = useRef(false);
+    const skipMilkyWaySyncRef = useRef(null); // étoile ouverte depuis le carrousel : déjà à jour
     const skipPlanetSyncRef   = useRef(null);
     const skipGalaxyFallbackRef = useRef(false);
     const skipMoonsLevelRevertRef = useRef(false);
@@ -93,7 +96,9 @@ export default function CatalogView({
 
     useEffect(() => {
         if (!selectedMilkyWay) return;
-        if (skipMilkyWaySyncRef.current) { skipMilkyWaySyncRef.current = false; return; }
+        const opened = skipMilkyWaySyncRef.current;
+        skipMilkyWaySyncRef.current = null;
+        if (opened && opened === selectedMilkyWay) return;
         if (String(selectedMilkyWay).startsWith('galaxy:')) {
             setActiveSystemId(null);
             setActivePlanetName(null);
@@ -292,7 +297,7 @@ export default function CatalogView({
     }
 
     function goStar(sys) {
-        skipMilkyWaySyncRef.current = true;
+        skipMilkyWaySyncRef.current = sys.id === 'solar' ? 'Solar System' : sys.milkyWayKey;
         setActiveSystemId(sys.id);
         setLevel('planets');
         if (sys.id === 'solar') focusOnSolarSystem?.();
@@ -430,26 +435,17 @@ export default function CatalogView({
             {/* ── Planètes ── */}
             {level === 'planets' && activeSystem && (
                 <>
-                    <div className={styles.sectionHeader}>
-                        <span className={styles.sectionTitle}>{activeSystem.id === 'solar' ? 'Planètes du Soleil' : `Planètes de ${activeSystem.name}`}</span>
-                        <span className={styles.count}>{sortedPlanets.length}</span>
-                        <div className={styles.sortControls}>
-                            {[['distance', 'Distance'], ['size', 'Taille'], ['mass', 'Masse']].map(([key, label]) => (
-                                <button
-                                    key={key}
-                                    className={`${styles.sortBtn} ${sort === key ? styles.sortBtnActive : ''}`}
-                                    onClick={() => {
-                                        if (sort === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
-                                        else { setSort(key); setSortDir('asc'); }
-                                    }}
-                                    type="button"
-                                    aria-label={`Trier par ${label}`}
-                                >
-                                    {label}{sort === key ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                    <CatalogHeader
+                        title={activeSystem.id === 'solar' ? 'Planètes du Soleil' : `Planètes de ${activeSystem.name}`}
+                        count={sortedPlanets.length}
+                        sorts={PLANET_SORTS}
+                        sort={sort}
+                        sortDir={sortDir}
+                        onSort={(key) => {
+                            if (sort === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+                            else { setSort(key); setSortDir('asc'); }
+                        }}
+                    />
                     <CarouselRow
                         items={sortedPlanets}
                         getKey={(planet) => planet.name ?? planet.englishName ?? planet.id}
