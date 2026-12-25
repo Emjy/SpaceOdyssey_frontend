@@ -26,8 +26,17 @@ export const PLANET_TEXTURES = {
 };
 
 // Lunes disposant d'une carte 4K (chargée à la sélection de la lune).
+/** Lunes qui ont une photo dans public/textures/moons/{id}.jpg (identifiants de l'API). */
+export const MOON_PHOTOS = new Set([
+    'ariel', 'callisto', 'charon', 'deimos', 'dione', 'encelade', 'epimethee', 'europe', 'ganymede',
+    'hyperion', 'io', 'janus', 'japet', 'lune', 'mimas', 'miranda', 'oberon', 'phobos', 'phoebe',
+    'promethee', 'proteus', 'rhea', 'tethys', 'titan', 'titania', 'triton', 'umbriel',
+]);
+
 export const MOON_HD = { lune: '/textures/moons/hd/lune.jpg' };
 
 export const MOON_BUMP = 0.01;
+/** Relief des surfaces procédurales (carte de hauteur générée, plus contrastée qu'une photo). */
+export const MOON_PROCEDURAL_BUMP = 0.02;
 
 export const TEXTURE_CREDIT = 'Textures : Solar System Scope (CC BY 4.0), NASA / USGS';

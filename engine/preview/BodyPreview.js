@@ -7,7 +7,7 @@ import { applySurfaceTexture } from '../worlds/planetParts';
 import { disposeObject3D } from '../utils/dispose';
 import { buildSolarPlanetBody, EARTH_EXTRAS, styleSolarRing, animateSolarBody } from '../bodies/solarPlanet';
 import { buildExoPlanetBody, applyExoTexture, animateExoBody, systemSeed } from '../bodies/exoPlanet';
-import { buildMoonBody, fitShape, moonTextureUrl } from '../bodies/moon';
+import { buildMoonBody, fitShape, moonTextureUrl, applyProceduralSurface } from '../bodies/moon';
 
 const FOV = 30;
 // Soleil loin en haut à gauche, devant : même lumière ponctuelle que l'orbite (les shaders
@@ -116,10 +116,16 @@ export class BodyPreview {
         this.root.add(this.body.mesh);
         this.scene.add(this.root);
         const { mesh } = this.body;
-        this.load(moonTextureUrl(moon.id), (tex) => {
-            applySurfaceTexture(mesh.material, tex);
-            applyBump(mesh.material, tex, MOON_BUMP);
-        });
+        const url = moonTextureUrl(moon.id);
+        if (url) {
+            this.load(url, (tex) => {
+                applySurfaceTexture(mesh.material, tex);
+                applyBump(mesh.material, tex, MOON_BUMP);
+            });
+        } else {
+            this.moonBody = moon;
+            this.needsWork = true; // surface procédurale ≈ 50 ms : une par image (PreviewRenderer)
+        }
         const shapeUrl = SHAPE_MODELS[moon.id];
         if (shapeUrl) {
             loadShape(shapeUrl, (geo) => {
@@ -143,11 +149,12 @@ export class BodyPreview {
         this.camera.lookAt(0, 0, 0);
     }
 
-    /** Travail lourd différé (texture d'exoplanète). */
+    /** Travail lourd différé (texture d'exoplanète, surface d'une lune sans photo). */
     work() {
         if (!this.needsWork || this.disposed) return;
         this.needsWork = false;
-        applyExoTexture(this.body.mesh, this.exoConfig, 0);
+        if (this.moonBody) applyProceduralSurface(this.body.mesh, this.moonBody);
+        else applyExoTexture(this.body.mesh, this.exoConfig, 0);
     }
 
     /** @param {number} deltaFrames images à 60 i/s écoulées */

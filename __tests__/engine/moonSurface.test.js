@@ -67,4 +67,28 @@ describe('surfaces des lunes', () => {
         moons.clear();
         expect(spy).toHaveBeenCalled();
     });
+
+    test('lune sans photo : aucune requête, surface procédurale posée à la mise à jour suivante', () => {
+        const { loader, moons } = make();
+        const pandore = { id: 'pandore', meanRadius: 40.7, dimension: '103×80×64', semimajorAxis: 141700, sideralOrbit: 0.63, density: 0.49 };
+        moons.setMoons({ ...host(), moons: [lune, pandore], count: 2 });
+        expect(loader.urls()).toEqual(['/textures/moons/lune.jpg']);
+        moons.update({ deltaFrames: 1 });
+        const mat = moons.getMoonEntry('pandore').mesh.material;
+        expect(mat.map).toBeInstanceOf(THREE.DataTexture);
+        expect(mat.bumpMap).toBeInstanceOf(THREE.DataTexture);
+        expect(mat.color.getHex()).toBe(0xffffff);
+    });
+
+    test('rotation synchrone : la face de longitude 0 (+x local) regarde la planète', () => {
+        const { moons } = make();
+        const h = host();
+        moons.setMoons({ ...h, moons: [lune], count: 1 });
+        for (let i = 0; i < 7; i++) moons.update({ deltaFrames: 13 });
+        const mesh = moons.getMoonEntry('lune').mesh;
+        h.hostEntry.group.updateWorldMatrix(true, true);
+        const facing = new THREE.Vector3(1, 0, 0).transformDirection(mesh.matrixWorld);
+        const toPlanet = new THREE.Vector3().sub(mesh.getWorldPosition(new THREE.Vector3())).normalize();
+        expect(facing.dot(toPlanet)).toBeGreaterThan(0.999);
+    });
 });

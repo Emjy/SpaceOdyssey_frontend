@@ -4,7 +4,7 @@ import {
     MOON_VISIBLE_SIZE_FACTOR, MOON_VISIBLE_SIZE_MIN, MOON_VISIBLE_SIZE_MAX_FACTOR, SELECTED_MOON_VISIBLE_MIN,
 } from '../config';
 import { makeTrailArc } from '../geometry/primitives';
-import { buildMoonBody, fitShape, moonTextureUrl } from '../bodies/moon';
+import { buildMoonBody, fitShape, moonTextureUrl, applyProceduralSurface, orientMoon } from '../bodies/moon';
 import { getCompressedMoonRadius, getCompressedMoonSpeed, getOrbitalInclination } from '../scale/compressedScale';
 import { applySurfaceTexture } from './planetParts';
 import { MOON_HD, MOON_BUMP } from '../materials/textureManifest';
@@ -30,6 +30,7 @@ export class MoonSystem {
         this.textureCache = {}; // id → texture photo (2K puis 4K), conservée entre deux reconstructions
         this.hdState = {};      // id → 'loading' | 'done' | 'failed'
         this.shapes = {};       // id → géométrie réelle partagée, ou 'loading' / 'failed'
+        this.pendingSurfaces = []; // lunes sans photo : surface générée une par image (≈ 50 ms la première fois)
     }
 
     loadTexture(url, onLoad, onError) {
@@ -78,12 +79,13 @@ export class MoonSystem {
             orbitGroup.add(arc);
             const { mesh, halo } = buildMoonBody(moon, size); // même construction que le catalogue
             mesh.userData = { ...mesh.userData, type: 'moon', name: moon.id, parentName: hostBody.id };
-            this.applyTexture(moon.id, mesh);
+            this.applyTexture(moon, mesh);
             this.applyShape(moon.id, mesh);
             orbitGroup.add(mesh);
 
             const angle = random() * Math.PI * 2;
             mesh.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+            orientMoon(mesh, moon.id, angle);
             this.entries.push({
                 orbitGroup, mesh, arc, halo, angle, radius,
                 speed: getCompressedMoonSpeed(moon.sideralOrbit, minPeriod, maxPeriod) ?? Math.max(0.04, 0.18 / (i + 1)),
@@ -138,11 +140,14 @@ export class MoonSystem {
         applyBump(mesh.material, tex, MOON_BUMP);
     }
 
-    /** Texture photo si disponible (échec silencieux : la couleur dérivée de l'API reste). */
-    applyTexture(id, mesh) {
+    /** Photo si la lune en a une (échec silencieux : la couleur dérivée de l'API reste), sinon surface procédurale. */
+    applyTexture(moon, mesh) {
+        const { id } = moon;
+        const url = moonTextureUrl(id);
+        if (!url) { this.pendingSurfaces.push({ moon, mesh }); return; }
         const cached = this.textureCache[id];
         if (cached) { this.applyCached(mesh, cached); return; }
-        this.loadTexture(moonTextureUrl(id), (tex) => {
+        this.loadTexture(url, (tex) => {
             tex.userData.shared = true; // gardée en cache après la disparition de la lune
             if (this.disposed || this.textureCache[id]) { tex.dispose(); return; }
             this.textureCache[id] = tex;
@@ -160,16 +165,19 @@ export class MoonSystem {
     }
 
     update({ deltaFrames }, sunWorldPosition) {
+        const next = this.pendingSurfaces.shift();
+        if (next && this.entries.some((m) => m.mesh === next.mesh)) applyProceduralSurface(next.mesh, next.moon);
         this.entries.forEach((m) => {
             if (m.halo && sunWorldPosition) updateHalo(m.halo, sunWorldPosition);
             m.angle -= THREE.MathUtils.degToRad(m.speed) * deltaFrames;
             m.mesh.position.set(Math.cos(m.angle) * m.radius, 0, Math.sin(m.angle) * m.radius);
             m.arc.rotation.y = -m.angle;
-            m.mesh.rotation.y -= 0.008 * deltaFrames;
+            orientMoon(m.mesh, m.mesh.userData.name, m.angle, deltaFrames);
         });
     }
 
     clear() {
+        this.pendingSurfaces = [];
         this.entries.forEach((m) => {
             m.orbitGroup.removeFromParent();
             if (!m.mesh.geometry.userData.shared) m.mesh.geometry.dispose();
