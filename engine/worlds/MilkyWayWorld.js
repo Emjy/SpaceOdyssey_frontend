@@ -131,6 +131,7 @@ export class MilkyWayWorld {
         }));
         sgr.scale.setScalar(14 * MODEL_UNIT_LY);
         sgr.position.copy(GALACTIC_CENTER);
+        this.sgr = sgr;
         this.root.add(sgr);
         this.sunMarker = new THREE.Sprite(new THREE.SpriteMaterial({
             map: ctx.sharedTextures.starSprite, color: 0xffc861, blending: THREE.AdditiveBlending,
@@ -225,6 +226,9 @@ export class MilkyWayWorld {
             sprite.visible = v > 0.01;
         }
         this.sunMarker.material.opacity = 1 - o.hyg;
+        // halo de 1 400 al : vu de loin seulement (il remplirait l'écran de près)
+        this.sgr.material.opacity = 0.7 * o.labelsGalaxy;
+        this.sgr.visible = o.labelsGalaxy > 0;
         const background = this.layers.get('background');
         background.position.copy(camera.position);
         background.scale.setScalar(camera.far * 0.5);

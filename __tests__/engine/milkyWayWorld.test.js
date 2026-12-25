@@ -75,6 +75,7 @@ describe('MilkyWayWorld', () => {
         aim(camera, [0, 600, 800], [0, 0, 0]);
         world.update(frame, camera, { distance: 1000 });
         expect(world.layerMaterial('glow').opacity).toBe(0);
+        expect(world.sgr.visible).toBe(false); // halo de Sgr A* éteint de près
         world.update(frame, camera, { distance: 100000 });
         expect(world.layerMaterial('glow').opacity).toBeCloseTo(1, 5);
     });
