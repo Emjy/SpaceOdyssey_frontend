@@ -10,15 +10,15 @@ const MAX_APPROACH_PER_S = 1.5;
 
 // Voie lactée (1 unité = 1 al) : de 0,5 al d'une étoile à la galaxie entière.
 export const MIN_DIST_MILKYWAY = 0.5;
-export const MAX_DIST_MILKYWAY = 115000; // à peine plus que la vue d'ensemble : la galaxie remplit toujours l'écran
+export const MAX_DIST_MILKYWAY = 95000; // à peine plus que la vue d'ensemble : la galaxie remplit toujours l'écran
 export const ZOOM_STEP_MILKYWAY = 0.07;
 const GALACTIC_CENTER = new THREE.Vector3(26000, 0, 0);
 
 const NORTH = new THREE.Vector3(0, 1, 0);
-const FIT_ASPECT = 1.6;
+const OVERVIEW_FIT_ASPECT = 1.25; // plus étroit (portrait) : la vue d'ensemble recule pour garder la largeur
 const MILKYWAY_PRESETS = {
-    'milkyway-overview': { target: GALACTIC_CENTER, offset: [0, 90000, 52000], relative: true, fitWidth: true },
-    'milkyway-edge': { target: GALACTIC_CENTER, offset: [0, 4000, 110000], relative: true, fitWidth: true },
+    'milkyway-overview': { target: GALACTIC_CENTER, offset: [0, 73500, 42500], relative: true, fitAspect: OVERVIEW_FIT_ASPECT },
+    'milkyway-edge': { target: GALACTIC_CENTER, offset: [0, 4000, 110000], relative: true, fitAspect: 1.6 },
     'milkyway-sun': { target: new THREE.Vector3(), offset: [1000, 600, 1400], relative: false },
     'milkyway-neighborhood': { target: new THREE.Vector3(), offset: [18, 12, 24], relative: false },
 };
@@ -100,15 +100,15 @@ export class CameraRig {
         const p = MILKYWAY_PRESETS[name];
         const target = p.target.clone();
         const position = new THREE.Vector3(...p.offset);
-        // Vues larges réglées pour un écran 16:10 : plus étroit (portrait), on recule pour garder la largeur.
-        if (p.fitWidth) position.multiplyScalar(this.fitFactor());
+        // Vues larges : sur un écran plus étroit que `fitAspect` (portrait), on recule pour garder la largeur.
+        if (p.fitAspect) position.multiplyScalar(this.fitFactor(p.fitAspect));
         if (p.relative) position.add(target);
         return { position, target };
     }
 
-    /** Recul des vues larges sur écran plus étroit que 16:10 (1 au-delà). */
-    fitFactor() {
-        return Math.max(1, FIT_ASPECT / this.camera.aspect);
+    /** Recul des vues larges sur écran plus étroit que `fitAspect` (1 au-delà). */
+    fitFactor(fitAspect = 1.6) {
+        return Math.max(1, fitAspect / this.camera.aspect);
     }
 
     /** Recul des vues d'un système en portrait, sans atteindre la sortie du système. */
@@ -183,7 +183,7 @@ export class CameraRig {
         const dist = this.distance();
         const milkyway = mode === 'milkyway';
         const min = milkyway ? MIN_DIST_MILKYWAY : minDist;
-        const max = milkyway ? MAX_DIST_MILKYWAY * this.fitFactor() : MAX_DIST_SOLAR; // portrait : la vue d'ensemble recule
+        const max = milkyway ? MAX_DIST_MILKYWAY * this.fitFactor(OVERVIEW_FIT_ASPECT) : MAX_DIST_SOLAR; // portrait : la vue d'ensemble recule
         // au bord, on s'arrête exactement sur la borne au lieu de rester un cran avant
         const wanted = dist + dist * (milkyway ? ZOOM_STEP_MILKYWAY : ZOOM_STEP) * sign;
         const newDist = sign > 0 ? Math.max(dist, Math.min(wanted, max)) : Math.min(dist, Math.max(wanted, min));

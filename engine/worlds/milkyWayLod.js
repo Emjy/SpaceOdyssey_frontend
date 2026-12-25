@@ -14,7 +14,7 @@ const fadeOut = (from, to, d) => 1 - smoothstep(from, to, d);
 export function layerOpacities(distanceLy) {
     const d = distanceLy;
     const outside = fadeIn(1.5, 8, d); // dans un système, le ciel n'a pas d'étiquettes
-    const glow = fadeIn(2500, 11500, d); // formule de l'exemple : (d − 25) / 90 en unités de 100 al
+    const glow = fadeIn(250, 2500, d); // le volume se regarde aussi de près (centre, bras) ; il s'efface dans le voisinage d'une étoile
     const resolved = 1 - 0.7 * fadeIn(12000, 60000, d); // de loin, la lumière vient du volume : les points s'estompent
     return {
         glow,

@@ -2,7 +2,7 @@ import { layerOpacities } from '../../engine/worlds/milkyWayLod';
 
 describe('fondus des couches de la Voie lactée', () => {
     test.each([
-        ['glow', 2000, 0], ['glow', 12000, 1], ['dust', 2000, 0], ['dust', 12000, 1],
+        ['glow', 200, 0], ['glow', 3000, 1], ['dust', 200, 0], ['dust', 3000, 1],
         ['orion', 30000, 1], ['orion', 70000, 0],
         ['local', 300, 0], ['local', 2000, 1], ['local', 7000, 0],
         ['hyg', 500, 1], ['hyg', 1200, 0],

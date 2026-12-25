@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { equatorialToGalactic } from '../../lib/astro/coordinates';
-import { ARMS, armAngle, modelToScene, SUN_MODEL, MODEL_UNIT_LY, SUN_TO_CENTER_LY } from '../geometry/milkyWayModel';
+import { ARMS, armAngle, modelToScene, SUN_MODEL, SUN_TO_CENTER_LY } from '../geometry/milkyWayModel';
 import { STAR_LAYER_COUNTS, STAR_LAYER_SIZES, starLayerChunks } from '../geometry/milkyWayStars';
 import { pickOnScreen } from '../input/screenPick';
 import { makeFixedSizePointsMaterial } from '../materials/fixedSizePoints';
 import { makeGalaxyVolume } from '../materials/galaxyVolume';
+import { makeBlackHoleTexture } from '../materials/sprites';
 import { disposeObject3D } from '../utils/dispose';
 import { layerOpacities } from './milkyWayLod';
 import { makeLabelSprite } from './neighborhoodLabels';
@@ -13,6 +14,7 @@ const FRAME_BUDGET_MS = 4;
 const BASE_OPACITY = { background: 0.7 };
 const SYSTEM_MARKER_SIZE = 6;
 const SYSTEM_MARKER_SIZE_FAR = 2;
+const SGR_SIZE_LY = [1.5, 1300];
 export const GALACTIC_CENTER = new THREE.Vector3(SUN_TO_CENTER_LY, 0, 0);
 
 /** Téléphone : moins d'étoiles. */
@@ -32,20 +34,21 @@ function landmarks() {
     const armLabel = (arm) => {
         const r = 400, t = armAngle(arm, r);
         const p = modelToScene(Math.cos(t) * r, Math.sin(t) * r);
-        return { text: arm.name, position: new THREE.Vector3(p.x, p.y, p.z), group: 'labelsGalaxy' };
+        return { text: arm.name, position: new THREE.Vector3(p.x, p.y, p.z), group: 'labelsGalaxy', view: 22000 };
     };
     // Bras d'Orion : point de l'éperon local à 30 unités du Soleil le long de la couche « orion ».
     const s = 30, t = SUN_MODEL.theta + (s / SUN_MODEL.r) * 0.9, r = SUN_MODEL.r + s * 0.35;
     const orion = modelToScene(Math.cos(t) * r, Math.sin(t) * r);
+    // `view` : distance (al) d'où l'on regarde la région après un clic sur son nom
     return [ // du plus important au moins important : en cas de chevauchement, le premier reste
-        { text: 'Soleil', position: new THREE.Vector3(), group: 'sun' },
-        { text: 'Sagittarius A*', position: GALACTIC_CENTER.clone(), group: 'labelsGalaxy' },
+        { text: 'Soleil', position: new THREE.Vector3(), group: 'sun', systemId: 'solar' },
+        { text: 'Sagittarius A*', position: GALACTIC_CENTER.clone(), group: 'labelsGalaxy', view: 14000 },
         ...ARMS.map(armLabel),
-        { text: "Bras d'Orion", position: new THREE.Vector3(orion.x, 0, orion.z), group: 'labelsLocal' },
-        { text: 'Pléiades', position: sky(56.75, 24.117, 444), group: 'labelsLocal' },
-        { text: "Nébuleuse d'Orion", position: sky(83.822, -5.391, 1344), group: 'labelsLocal' },
-        { text: 'Nébuleuse de la Carène', position: sky(161.265, -59.867, 7500), group: 'labelsLocal' },
-        { text: 'Proxima du Centaure', position: sky(217.429, -62.68, 4.24), group: 'proxima' },
+        { text: "Bras d'Orion", position: new THREE.Vector3(orion.x, 0, orion.z), group: 'labelsLocal', view: 7000 },
+        { text: 'Pléiades', position: sky(56.75, 24.117, 444), group: 'labelsLocal', view: 300 },
+        { text: "Nébuleuse d'Orion", position: sky(83.822, -5.391, 1344), group: 'labelsLocal', view: 900 },
+        { text: 'Nébuleuse de la Carène', position: sky(161.265, -59.867, 7500), group: 'labelsLocal', view: 2500 },
+        { text: 'Proxima du Centaure', position: sky(217.429, -62.68, 4.24), group: 'proxima', view: 8 },
     ];
 }
 
@@ -104,10 +107,8 @@ export class MilkyWayWorld {
         }
         this.generator = starLayerChunks({ profile: this.profile, chunk: this.chunkSize });
 
-        const sgr = new THREE.Sprite(new THREE.SpriteMaterial({
-            map: ctx.sharedTextures.starSprite, color: 0xfff2d0, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.7,
-        }));
-        sgr.scale.setScalar(14 * MODEL_UNIT_LY);
+        const sgr = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeBlackHoleTexture(), depthWrite: false, depthTest: false }));
+        sgr.renderOrder = 2;
         sgr.position.copy(GALACTIC_CENTER);
         this.sgr = sgr;
         this.root.add(sgr);
@@ -122,6 +123,7 @@ export class MilkyWayWorld {
             const sprite = makeLabelSprite(mark.text);
             sprite.position.copy(mark.position);
             sprite.userData.group = mark.group;
+            sprite.userData.mark = mark;
             this.labelSprites.push(sprite);
             this.root.add(sprite);
         }
@@ -207,9 +209,9 @@ export class MilkyWayWorld {
         this.systemPoints.material.size = THREE.MathUtils.lerp(SYSTEM_MARKER_SIZE_FAR, SYSTEM_MARKER_SIZE, o.systems); // serrés, ils rapetissent
         this.systemPoints.visible = this.systemsShown;
         this.sunMarker.material.opacity = 1 - o.hyg;
-        // halo de 1 400 al : vu de loin seulement (il remplirait l'écran de près)
-        this.sgr.material.opacity = 0.7 * o.labelsGalaxy;
-        this.sgr.visible = o.labelsGalaxy > 0;
+        // Sagittarius A* : symbole de taille apparente presque constante (le vrai tiendrait dans un pixel)
+        const toCenter = camera.position.distanceTo(GALACTIC_CENTER);
+        this.sgr.scale.setScalar(THREE.MathUtils.clamp(toCenter * 0.07, SGR_SIZE_LY[0], SGR_SIZE_LY[1]));
         const background = this.layers.get('background');
         background.position.copy(camera.position);
         background.scale.setScalar(camera.far * 0.5);
@@ -222,7 +224,7 @@ export class MilkyWayWorld {
         const fits = ([x0, y0, x1, y1]) => x0 >= -1 && x1 <= 1
             && placed.every((p) => x1 < p[0] || x0 > p[2] || y1 < p[1] || y0 > p[3]);
         for (const sprite of this.labelSprites) {
-            if (!sprite.visible) continue;
+            if (!sprite.visible) { sprite.userData.box = null; continue; }
             const { x, y, z } = this.tmp.copy(sprite.position).project(camera);
             const width = sprite.scale.x / (tan * camera.aspect), half = sprite.scale.y / tan / 2;
             const gap = 1.6 * half / camera.aspect;
@@ -230,10 +232,22 @@ export class MilkyWayWorld {
             const left = [x - gap - width, y - half, x - gap, y + half];
             const box = z > -1 && z < 1 ? [right, left].find(fits) : null;
             sprite.visible = !!box;
+            sprite.userData.box = box ?? null;
             if (!box) continue;
             placed.push(box);
             sprite.center.set(box === right ? -gap / width : 1 + gap / width, 0.5);
         }
+    }
+
+    /** Repère dont le nom est sous le pointeur (px CSS) : `{ text, position, view, systemId }`, sinon null. */
+    pickLabel({ x, y }, { width, height }, padPx = 8) {
+        const nx = x / width * 2 - 1, ny = 1 - y / height * 2;
+        const px = padPx * 2 / width, py = padPx * 2 / height;
+        const hit = this.labelSprites.find((sprite) => {
+            const box = sprite.visible && sprite.material.opacity > 0.3 && sprite.userData.box;
+            return box && nx >= box[0] - px && nx <= box[2] + px && ny >= box[1] - py && ny <= box[3] + py;
+        });
+        return hit?.userData.mark ?? null;
     }
 
     /** Un point par système ayant une position galactique ; même liste → rien ne change. */

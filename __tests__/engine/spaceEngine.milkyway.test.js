@@ -32,7 +32,7 @@ describe('SpaceEngine : un seul espace (Voie lactée)', () => {
         const { engine } = makeEngine();
         expect(engine.isMilkyWayMode()).toBe(true);
         expect(engine.controls.target.toArray()).toEqual([26000, 0, 0]);
-        engine.camera.position.toArray().forEach((v, i) => expect(v).toBeCloseTo([26000, 90000 * 1.2, 52000 * 1.2][i], 3)); // 4:3 : recul ×1,6/(4/3)
+        engine.camera.position.toArray().forEach((v, i) => expect(v).toBeCloseTo([26000, 73500, 42500][i], 3)); // 4:3 : pas de recul (seuil 1,25)
         engine.dispose();
     });
 

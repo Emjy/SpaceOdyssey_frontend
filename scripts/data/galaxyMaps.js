@@ -2,11 +2,11 @@
  * Calcule les textures précalculées de la Voie lactée, lues par le rendu volumique (`galaxyVolume.js`) :
  * - glow : lumière du disque mince vu de dessus, sans poussière — vieilles étoiles (jaune), bras jeunes (bleu)
  *   en filaments, amas OB, régions HII roses. Le bulbe et la barre sont ajoutés par le rendu (en volume) ;
- * - dust : épaisseur de poussière (niveaux de gris) — filaments bruns au cœur des bras, barbules, sillons de la barre.
+ * - dust : épaisseur de poussière (niveaux de gris) — filaments bruns au cœur des bras, barbules.
  * Les pixels sont en coordonnées du MODÈLE (centre galactique au milieu, ±extent unités = ±56 000 al).
  * Pur : aucun canvas, aucun fichier.
  */
-import { model, armStructure, fbm, BAR_ANGLE } from '../../engine/geometry/milkyWayModel.js';
+import { model, armStructure, fbm } from '../../engine/geometry/milkyWayModel.js';
 
 const REFERENCE_SIZE = 1024;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -64,7 +64,6 @@ export function renderGalaxyMaps({ size = 2048, extent = 560, seed = 7 } = {}) {
     const n = size * size;
     const gr = new Float32Array(n), gg = new Float32Array(n), gb = new Float32Array(n);
     const da = new Float32Array(n);
-    const cb = Math.cos(BAR_ANGLE), sb = Math.sin(BAR_ANGLE);
     for (let j = 0; j < size; j++) {
         for (let i = 0; i < size; i++) {
             const x = ((i + 0.5) / size * 2 - 1) * extent, z = ((j + 0.5) / size * 2 - 1) * extent;
@@ -81,7 +80,8 @@ export function renderGalaxyMaps({ size = 2048, extent = 560, seed = 7 } = {}) {
             const young = m.disk * m.arms * (0.2 + 2.1 * smooth(0.36, 0.7, fine) ** 1.5) * 2.8 * (0.35 + 0.65 * rim)
                 + m.disk * 0.22 * smooth(0.52, 0.78, streak(x, z, s.tx, s.tz, 0.028, 31, 17)) * Math.min(1, m.r / 90);
             // disque diffus bleu-lavande, presque uniforme jusqu'au bord, plus clair autour des bras
-            const haze = Math.exp(-m.r / 175 * 0.55) * rim * (0.8 + 0.4 * fbm(x * 0.012 + 5, z * 0.012 + 1)) * (0.5 + 0.5 * Math.min(1, s.broad));
+            const haze = Math.exp(-m.r / 175 * 0.55) * rim * (0.8 + 0.4 * fbm(x * 0.012 + 5, z * 0.012 + 1)) * (0.5 + 0.5 * Math.min(1, s.broad))
+                * (0.55 + 0.45 * smooth(60, 150, m.r)); // anneau plus sombre autour de la barre
             gr[k] = haze * 0.6 + young * 0.66;
             gg[k] = haze * 0.66 + young * 0.86;
             gb[k] = haze * 1.0 + young * 1.0;
@@ -95,12 +95,8 @@ export function renderGalaxyMaps({ size = 2048, extent = 560, seed = 7 } = {}) {
             const feathers = s.broad * 0.3 * ridge(streak(x, z, fx, fz, 0.06, 41, 9), 6) ** 3;
             const gas = Math.min(1, m.r / 60) * Math.exp(-m.r / 300);
             const diffuse = gas * 0.12 * ridge(streak(x, z, s.tx, s.tz, 0.04, 13, 29), 5) ** 3;
-            // sillons du bord avant de la barre
-            const bx = x * cb + z * sb, bz = -x * sb + z * cb, ab = Math.abs(bx);
-            const barLane = 0.16 * Math.exp(-(((bz + Math.sign(bx) * (4 + 0.1 * ab)) / 3.2) ** 2))
-                * smooth(10, 26, ab) * (1 - smooth(70, 96, ab));
             const edge = smooth(0, 1, (490 - m.r) / 40); // rien au-delà de 49 000 al
-            da[k] = clamp01(lane * 1.1 + feathers + diffuse + barLane) * Math.min(1, m.r / 22) * edge;
+            da[k] = clamp01(lane * 1.1 + feathers + diffuse) * smooth(60, 120, m.r) * edge;
         }
     }
 

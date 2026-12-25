@@ -11,6 +11,7 @@ export class BodyLabels {
         this.root = new THREE.Group();
         scene.add(this.root);
         this.sprites = new Map();
+        this.boxes = []; // noms affichés : { mesh, box } en px, pour le clic
     }
 
     /**
@@ -21,6 +22,7 @@ export class BodyLabels {
         const keys = new Set(bodies.map((b) => b.key));
         for (const [key, sprite] of this.sprites) if (!keys.has(key)) this.remove(key, sprite);
         this.root.visible = opacity > 0;
+        this.boxes = [];
         if (!this.root.visible) return;
 
         const labelPx = LABEL_SCALE / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2))) * height;
@@ -42,10 +44,17 @@ export class BodyLabels {
             sprite.visible = !body.hidden && body.radius < MAX_RADIUS_PX && !!box;
             if (!sprite.visible) continue;
             placed.push(box);
+            this.boxes.push({ mesh: body.mesh, box });
             sprite.center.set(box === right ? -gap / width : 1 + gap / width, 0.5);
             sprite.material.opacity = opacity;
             body.mesh.getWorldPosition(sprite.position);
         }
+    }
+
+    /** Astre dont le nom est sous le pointeur (px), sinon null. */
+    pickAt({ x, y }, pad = 6) {
+        const hit = this.boxes.find(({ box }) => x >= box[0] - pad && x <= box[2] + pad && y >= box[1] - pad && y <= box[3] + pad);
+        return hit?.mesh ?? null;
     }
 
     remove(key, sprite) {

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 const DESIGNATION = /^(HD|HIP|Gl|GJ|HYG|LHS|LTT|Wolf|Ross|G)\s?\d/i;
 const v = new THREE.Vector3();
 const DESIGNATION_MAX_MAG = 3;
+const LABEL_PIXEL_RATIO = 2;
 
 /** Vrai pour un nom propre (Sirius, Véga…), faux pour une désignation de catalogue. */
 export function isProperName(name) {
@@ -35,17 +36,18 @@ export function pickLabels(entries, camera, max = 18) {
 export function makeLabelSprite(text) {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
-    const font = '500 28px Outfit, system-ui, sans-serif';
+    const font = '300 28px Outfit, system-ui, sans-serif';
     ctx.font = font;
     const width = Math.ceil(ctx.measureText(text).width ?? text.length * 14) + 16;
-    canvas.width = width;
-    canvas.height = 40;
+    canvas.width = width * LABEL_PIXEL_RATIO; // net sur les écrans à haute densité
+    canvas.height = 40 * LABEL_PIXEL_RATIO;
+    ctx.scale?.(LABEL_PIXEL_RATIO, LABEL_PIXEL_RATIO);
     ctx.font = font;
-    ctx.fillStyle = 'rgba(232,236,245,0.85)';
+    ctx.fillStyle = 'rgba(238,241,248,0.95)';
     ctx.shadowColor = 'rgba(0,0,0,0.9)';
     ctx.shadowBlur = 6;
     ctx.strokeStyle = 'rgba(0,0,0,0.55)'; // contour : lisible sur le bulbe lumineux
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 3;
     ctx.lineJoin = 'round';
     ctx.strokeText?.(text, 8, 29);
     ctx.fillText(text, 8, 29);

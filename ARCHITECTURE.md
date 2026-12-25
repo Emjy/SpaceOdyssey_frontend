@@ -166,6 +166,10 @@ Aucune coupure ni fondu au noir entre la Voie lactée et un système.
   plans near/far adaptés à la distance ; vues larges reculées sur écran étroit.
 - **Prise** : en espace écran (`screenPick.js`, rayon 14 px) ; un système → vol jusqu'à lui, plusieurs
   → `pickList`.
+- **Noms cliquables** : un clic sur un repère (bras, Sagittarius A*, nébuleuse…) vole jusqu'à sa région
+  (`pickLabel` → `flyToRegion`) ; dans un système, le nom d'une planète la sélectionne. Double clic ou double
+  appui : quatre crans de zoom vers le point visé.
+- **Sagittarius A*** : anneau dessiné (`makeBlackHoleTexture`), de taille apparente presque constante.
 - **Vols** : `CameraFlight` suit `zoomPath` (vitesse apparente constante, durée 1,2 à 6,5 s).
 - **Galaxies externes** : `ExternalGalaxyWorld` affiche seulement leur image.
 

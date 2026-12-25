@@ -25,6 +25,7 @@ uniform sampler2D uDust;
 uniform vec3 uCameraPosition;
 uniform float uOpacity;
 uniform float uTextureSize;
+uniform float uPixel; // angle d'un pixel (tangente)
 varying vec3 vRay;
 
 const float EXTENT = 560.0;      // demi-côté des textures
@@ -51,11 +52,12 @@ vec3 smoothLight(vec3 p) {
     float r = length(p.xz);
     vec2 b = vec2(dot(p.xz, BAR), dot(p.xz, vec2(-BAR.y, BAR.x)));
     // profils exponentiels : le bulbe se fond dans le disque sans bord net
-    float q = b.x * b.x / 6400.0 + b.y * b.y / 676.0 + p.y * p.y / 196.0;
-    float bar = 0.065 * exp(-2.0 * sqrt(q + 0.08));
-    float core = 0.01 * exp(-(r * r + p.y * p.y * 1.9) / 900.0);
+    // barre longue (11 000 × 3 600 al) : corps crème bien dessiné, bord fondu
+    float q = b.x * b.x / 12100.0 + b.y * b.y / 1296.0 + p.y * p.y / 196.0;
+    float bar = 0.085 * exp(-1.5 * pow(q, 0.7));
+    float core = 0.012 * exp(-(r * r + p.y * p.y * 1.9) / 700.0);
     float R = sqrt(r * r + p.y * p.y * 3.2);
-    float halo = 0.016 * exp(-R / 30.0) + 0.0016 * exp(-R / 95.0);
+    float halo = 0.008 * exp(-R / 30.0) + 0.0016 * exp(-R / 95.0);
     float fade = r > 430.0 ? exp(-pow((r - 430.0) / 70.0, 2.0)) : 1.0;
     float thick = 0.006 * exp(-r / 175.0) * fade * exp(-abs(p.y) / 9.0);
     float top = 1.0 - smoothstep(0.45 * BOX_HEIGHT, BOX_HEIGHT, abs(p.y)); // s'éteint avant le bord du volume
@@ -68,10 +70,30 @@ vec2 boxHit(vec3 ro, vec3 inv, vec3 size) {
     return vec2(max(max(lo.x, lo.y), lo.z), min(min(hi.x, hi.y), hi.z));
 }
 
-void march(vec3 ro, vec3 rd, float t0, float t1, int steps, bool thin, float jitter, inout vec3 light, inout vec3 through) {
+float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+/** Grain fin des nuages d'étoiles, plus fin que les textures : chaque octave s'efface quand elle passe sous le pixel. */
+float grain(vec2 p, float footprint) {
+    float g = 1.0;
+    float scale = 6.0;
+    for (int i = 0; i < 3; i++) {
+        float w = 1.0 - smoothstep(0.05 * scale, 0.16 * scale, footprint); // visible à partir de ~6 px par motif
+        g += 0.36 * w * (vnoise(p / scale + float(i) * 17.3) - 0.5);
+        scale *= 0.32;
+    }
+    return g;
+}
+
+void march(vec3 ro, vec3 rd, float t0, float t1, int steps, bool thin, float jitter, float detail, inout vec3 light, inout vec3 through) {
     if (t1 - t0 < 1e-3) return;
     float dt = (t1 - t0) / float(steps);
-    float lod = log2(max(1.0, dt * length(rd.xz) * uTextureSize / (2.0 * EXTENT)));
+    float lod = max(0.0, log2(dt * length(rd.xz) * uTextureSize / (2.0 * EXTENT)) - 0.7);
     for (int i = 0; i < steps; i++) {
         vec3 p = ro + rd * (t0 + (float(i) + jitter) * dt);
         vec3 emit = smoothLight(p);
@@ -79,7 +101,7 @@ void march(vec3 ro, vec3 rd, float t0, float t1, int steps, bool thin, float jit
         if (thin) {
             vec2 uv = vec2(p.x / EXTENT + 1.0, 1.0 - p.z / EXTENT) * 0.5;
             float h = abs(p.y);
-            emit += textureLod(uGlow, uv, lod).rgb * exp(-h / THIN) / (2.0 * THIN);
+            emit += textureLod(uGlow, uv, lod).rgb * detail * exp(-h / THIN) / (2.0 * THIN);
             // voile diffus en plus des filaments : invisible de dessus, il fait la bande sombre vue par la tranche
             float veil = 0.14 * (1.0 - smoothstep(380.0, 500.0, length(p.xz)));
             float dust = (textureLod(uDust, uv, lod).r * DUST_DEPTH + veil) * exp(-h / DUST_H) / (2.0 * DUST_H);
@@ -102,9 +124,11 @@ void main() {
 
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     vec3 light = vec3(0.0), through = vec3(1.0);
-    march(ro, rd, t0, s0, COARSE_STEPS, false, jitter, light, through);
-    march(ro, rd, s0, s1, FINE_STEPS, true, jitter, light, through);
-    march(ro, rd, s1, t1, COARSE_STEPS, false, jitter, light, through);
+    float tPlane = clamp(-ro.y * inv.y, s0, s1); // là où le rayon traverse le plan galactique
+    float detail = grain((ro + rd * tPlane).xz, tPlane * uPixel);
+    march(ro, rd, t0, s0, COARSE_STEPS, false, jitter, 1.0, light, through);
+    march(ro, rd, s0, s1, FINE_STEPS, true, jitter, detail, light, through);
+    march(ro, rd, s1, t1, COARSE_STEPS, false, jitter, 1.0, light, through);
 
     // hautes lumières : la teinte est en partie conservée, le cœur reste doré au lieu de virer au blanc pur
     vec3 c = light * EXPOSURE;
@@ -135,6 +159,7 @@ export function makeGalaxyVolume({ profile = 'desktop' } = {}) {
             uCameraPosition: { value: new THREE.Vector3() },
             uOpacity: { value: 1 },
             uTextureSize: { value: 2048 },
+            uPixel: { value: 0.001 },
         },
         transparent: true,
         depthTest: false,
@@ -145,8 +170,10 @@ export function makeGalaxyVolume({ profile = 'desktop' } = {}) {
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
+    const size = new THREE.Vector2();
     mesh.onBeforeRender = (renderer, scene, camera) => {
         const u = material.uniforms;
+        u.uPixel.value = 2 / (camera.projectionMatrix.elements[5] * Math.max(1, renderer.getDrawingBufferSize(size).y));
         u.uProjectionInverse.value.copy(camera.projectionMatrixInverse);
         u.uCameraWorld.value.copy(camera.matrixWorld);
         u.uCameraPosition.value.setFromMatrixPosition(camera.matrixWorld);

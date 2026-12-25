@@ -8,6 +8,7 @@ import { SUN_FIRST_LY } from '../camera/ContinuousZoom';
  */
 const TOUCH_PICK_PX = 28; // un doigt couvre environ 44 px
 const MOUSE_PICK_PX = 10;
+const DOUBLE_CLICK_STEPS = 4; // crans de molette
 const formatLy = (ly) => ly.toLocaleString('fr-FR', { maximumFractionDigits: ly < 10 ? 2 : 1 });
 
 /** Distance caméra du système le plus proche parmi ceux sous le pointeur (Infinity s'il n'y en a pas). */
@@ -64,6 +65,9 @@ export function createSceneInteraction(engine) {
         return near?.data ?? hit?.object.userData ?? null;
     };
 
+    /** Astre dont le nom affiché est sous le pointeur. */
+    const namedBody = (pos) => engine.bodyLabels.pickAt(pos)?.userData ?? null;
+
     const labelFor = (userData) => userData.label
         ?? (displayName([...engine.data.planets, ...engine.data.asteroids, ...engine.moonParams.moons]
             .find((body) => body.id === userData.name)) || userData.name || '');
@@ -92,9 +96,9 @@ export function createSceneInteraction(engine) {
                 }
                 const near = engine.neighborhood.pickAt(engine.camera, pos, engine.viewportSize());
                 tooltip(near ? { text: neighborhoodLabel(near.entry), ...pos } : null);
-                return !!near;
+                return !!near || !!engine.milkyWay.pickLabel(pos, engine.viewportSize());
             }
-            const data = pos && engine.view.system != null ? bodyNear(pos, hit, MOUSE_PICK_PX) : null;
+            const data = pos && engine.view.system != null ? (namedBody(pos) ?? bodyNear(pos, hit, MOUSE_PICK_PX)) : null;
             if (!data) {
                 tooltip(null);
                 hideRing();
@@ -108,7 +112,7 @@ export function createSceneInteraction(engine) {
         /** Clic dans la Voie lactée : 1 système → vol ; plusieurs → liste ; sinon étoile HYG. */
         onPointerClick(pos, hit, touch) {
             if (!engine.isMilkyWayMode()) {
-                const data = engine.view.system != null && bodyNear(pos, hit, touch ? TOUCH_PICK_PX : MOUSE_PICK_PX);
+                const data = engine.view.system != null && (namedBody(pos) ?? bodyNear(pos, hit, touch ? TOUCH_PICK_PX : MOUSE_PICK_PX));
                 if (data) this.onClick(data);
                 return true;
             }
@@ -133,9 +137,18 @@ export function createSceneInteraction(engine) {
                 engine.goToSystem(items[0].systemId);
             } else {
                 engine.closePickList();
+                // rien sous le pointeur, sauf un nom : on va voir la région
+                const label = engine.milkyWay.pickLabel(pos, engine.viewportSize());
+                if (label) engine.flyToRegion(label);
             }
             tooltip(null);
             return true;
+        },
+
+        /** Double clic ou double appui : on s'approche un peu du point visé. */
+        onDoubleClick(ndcX, ndcY) {
+            if (busy() || engine.travel.active) return;
+            this.onZoom(ndcX, ndcY, -DOUBLE_CLICK_STEPS);
         },
 
         onClick(data) {
