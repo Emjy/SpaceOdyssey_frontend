@@ -1,12 +1,12 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, act } from '@testing-library/react';
 import { getNiceScaleKm, formatGalaxyDistance, formatScaleExponent } from '../../components/catalog/scale';
 import { getSpectralClass } from '../../components/catalog/visuals';
 
 jest.mock('next/dynamic', () => () => function StarCanvasStub() { return null; });
 jest.mock('../../lib/solarApi', () => ({
     fetchBody: jest.fn(() => Promise.resolve(null)),
-    getMoonStubsFromPlanet: jest.fn(() => []),
+    getMoonStubsFromPlanet: jest.fn((planet) => (planet?.moons ?? []).map((m) => ({ id: m.rel.split('/').pop(), englishName: m.moon }))),
 }));
 
 import CatalogView from '../../components/catalog/CatalogView';
@@ -49,6 +49,22 @@ describe('CatalogView', () => {
         );
         expect(screen.getByText('Étoiles')).toBeInTheDocument();
         expect(screen.getAllByText('Kepler-90').length).toBeGreaterThan(0);
+    });
+});
+
+describe('carrousel des lunes', () => {
+    const ids = ['mimas', 'encelade', 'tethys', 'dione', 'rhea', 'titan', 'hyperion', 'japet', 'phoebe', 'janus'];
+    const saturn = { id: 'saturne', englishName: 'Saturn', moons: ids.map((id) => ({ moon: id, rel: `https://x/bodies/${id}` })) };
+    const centered = (container) => container.querySelector('[class*="carouselItemCentered"]')?.dataset.carouselKey;
+    const props = { allExtraSystems: [], galaxies: [], solarPlanets: [saturn], moons: [], selectedMilkyWay: 'Solar System', selectedPlanet: 'Saturn' };
+
+    test('la lune choisie dans le fil d’Ariane est centrée, et le carrousel suit les changements', () => {
+        const { container, rerender } = render(<CatalogView {...props} selectedMoon="titan" />);
+        expect(centered(container)).toBe('titan');
+        act(() => { rerender(<CatalogView {...props} selectedMoon="janus" />); });
+        expect(centered(container)).toBe('janus');
+        act(() => { rerender(<CatalogView {...props} selectedMoon="encelade" />); });
+        expect(centered(container)).toBe('encelade');
     });
 });
 

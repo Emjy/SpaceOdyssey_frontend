@@ -532,6 +532,7 @@ export default function CatalogView({
                         <CarouselRow
                             items={visibleMoonsDetailed}
                             getKey={(moon) => moon.id ?? moon.englishName ?? moon.name}
+                            activeKey={selectedMoon ?? null}
                             onFocusItem={goMoon}
                             onSelect={goMoon}
                             getPhysicalDiameterKm={(moon) => (
