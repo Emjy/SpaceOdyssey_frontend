@@ -9,6 +9,7 @@ import { ROUND_MOON_RADIUS_KM } from '../../lib/bodies';
 
 const CRATER_COUNT = 64;
 const MAP_WIDTH = 512;
+const ICE_KNEE = 0.62;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -56,6 +57,12 @@ export function renderMoonMaps(id, baseColor, width, height) {
     const relief = makeMoonRelief(id);
     const seed = hashString(String(id));
     const base = new THREE.Color(baseColor).getRGB({}, THREE.SRGBColorSpace); // texture en sRGB
+    // Glaces très claires (Daphnis, Pandore…) : luminance compressée au-delà de ICE_KNEE, sinon blanc brûlé au soleil
+    const lum = 0.2126 * base.r + 0.7152 * base.g + 0.0722 * base.b;
+    if (lum > ICE_KNEE) {
+        const f = (ICE_KNEE + (lum - ICE_KNEE) * 0.25) / lum;
+        base.r *= f; base.g *= f; base.b *= f;
+    }
     const albedo = new Uint8Array(width * height * 4);
     const bump = new Uint8Array(width * height * 4);
     const cosLon = new Float32Array(width), sinLon = new Float32Array(width);
