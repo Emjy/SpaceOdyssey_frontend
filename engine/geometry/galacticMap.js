@@ -21,8 +21,10 @@ export function toGalaxyMap(galactic, sunPoint, centerPoint) {
     // v = u tourné de +90° dans le plan (x, z)
     const vx = -az;
     const vz = ax;
+    // z galactique vers l = 270° depuis la correction du repère : la carte garde son orientation.
+    const gz = -galactic.z;
     return {
-        x: sunPoint.x + (galactic.x * ax + galactic.z * vx) * scale,
-        z: sunPoint.z + (galactic.x * az + galactic.z * vz) * scale,
+        x: sunPoint.x + (galactic.x * ax + gz * vx) * scale,
+        z: sunPoint.z + (galactic.x * az + gz * vz) * scale,
     };
 }

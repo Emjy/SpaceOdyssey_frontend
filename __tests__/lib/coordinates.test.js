@@ -18,6 +18,23 @@ describe('coordonnées galactiques', () => {
         expect(equatorialToGalactic(192.859, 27.128, 1).y).toBeCloseTo(1, 3);
     });
 
+    test('repère direct : x × y = z (z vers l = 270°)', () => {
+        const X = equatorialToGalactic(266.405, -28.936, 1);
+        const Y = equatorialToGalactic(192.859, 27.128, 1);
+        const Z = equatorialToGalactic(138.004, -48.330, 1); // l = 270°, b = 0 (Voiles)
+        const cross = { x: X.y * Y.z - X.z * Y.y, y: X.z * Y.x - X.x * Y.z, z: X.x * Y.y - X.y * Y.x };
+        expect(cross.x).toBeCloseTo(Z.x, 1);
+        expect(cross.y).toBeCloseTo(Z.y, 1);
+        expect(cross.z).toBeCloseTo(Z.z, 1);
+        expect(Z.z).toBeCloseTo(1, 1);
+    });
+
+    test.each([
+        ['Proxima', 217.429, -62.680, 313.9], ['Pléiades', 56.75, 24.117, 166.6],
+    ])('%s à sa longitude galactique', (_, ra, dec, l) => {
+        expect(galacticLonLat(equatorialToGalactic(ra, dec, 10)).l).toBeCloseTo(l, 0);
+    });
+
     test('1 pc = 3,26156 al', () => {
         expect(PC_TO_LY).toBe(3.26156);
     });
