@@ -9,6 +9,27 @@ export const MIN_DIST_NEIGHBORHOOD = 0.5;
 export const MAX_DIST_NEIGHBORHOOD = 250;
 const ZOOM_STEP = 0.06;
 
+// Voie lactée (1 unité = 1 al) : de 0,5 al d'une étoile à la galaxie entière.
+export const MIN_DIST_MILKYWAY = 0.5;
+export const MAX_DIST_MILKYWAY = 150000;
+export const ZOOM_STEP_MILKYWAY = 0.15;
+const GALACTIC_CENTER = new THREE.Vector3(26000, 0, 0);
+
+const MILKYWAY_PRESETS = {
+    'milkyway-overview': { target: GALACTIC_CENTER, offset: [0, 90000, 52000], relative: true },
+    'milkyway-edge': { target: GALACTIC_CENTER, offset: [0, 4000, 110000], relative: true },
+    'milkyway-sun': { target: new THREE.Vector3(), offset: [1000, 600, 1400], relative: false },
+    'milkyway-neighborhood': { target: new THREE.Vector3(), offset: [18, 12, 24], relative: false },
+};
+
+/** Plans de coupe adaptés à la distance caméra–cible (pas de coupure de 0,5 al à 150 000 al). */
+export function clipPlanesFor(distance) {
+    return {
+        near: Math.min(50, Math.max(0.0005, distance / 1000)),
+        far: Math.min(600000, Math.max(2000, distance * 60)),
+    };
+}
+
 /**
  * Pilote la caméra autour de la cible d'OrbitControls : vues prédéfinies, distance visée
  * (rejointe en douceur image après image), suivi d'un objet en mouvement, zoom vers le curseur.
@@ -73,8 +94,35 @@ export class CameraRig {
      * - 'galaxy' : Voie lactée vue du dessus ; 'external-galaxy' : image d'une galaxie externe ;
      * - 'intro' : point de départ de l'arrivée dans un système.
      */
+    /** Position et cible d'une vue de la Voie lactée, sans bouger la caméra (pour les vols). */
+    presetTarget(name) {
+        const p = MILKYWAY_PRESETS[name];
+        const target = p.target.clone();
+        const position = new THREE.Vector3(...p.offset);
+        if (p.relative) position.add(target);
+        return { position, target };
+    }
+
     preset(name, { galaxy = false } = {}) {
         const { camera, controls } = this;
+        if (MILKYWAY_PRESETS[name]) {
+            const { position, target } = this.presetTarget(name);
+            controls.target.copy(target);
+            camera.up.set(0, 1, 0);
+            camera.position.copy(position);
+            camera.lookAt(controls.target);
+            Object.assign(controls, {
+                enabled: true,
+                enableZoom: false,
+                screenSpacePanning: true,
+                mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE },
+                touches: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE },
+            });
+            this.holdDistance();
+            this.updateClipPlanes();
+            controls.update();
+            return;
+        }
         const d = SOLAR_SYSTEM_DEFAULT_POSITION;
         switch (name) {
         case 'top':
@@ -136,16 +184,22 @@ export class CameraRig {
      * Zoom d'un cran vers le point visé (sign > 0 : recule). `free` = rien de sélectionné :
      * on zoome alors droit vers la cible. Renvoie false si la borne est atteinte.
      */
-    zoomAt(ndcX, ndcY, sign, { mode = 'solar', minDist = 0, free = false } = {}) {
+    zoomAt(ndcX, ndcY, sign, { mode = 'solar', minDist = 0, free = false, anchor: anchorPoint = null } = {}) {
         const { camera, controls } = this;
         const { anchor, offset, forward, plane, ndc } = this.tmp;
         const dist = this.distance();
-        const newDist = dist + dist * ZOOM_STEP * sign;
-        const min = mode === 'galaxy' ? MIN_DIST_GALAXY : mode === 'neighborhood' ? MIN_DIST_NEIGHBORHOOD : minDist;
-        const max = mode === 'galaxy' ? MAX_DIST_GALAXY : mode === 'neighborhood' ? MAX_DIST_NEIGHBORHOOD : MAX_DIST_SOLAR;
+        const milkyway = mode === 'milkyway';
+        const newDist = dist + dist * (milkyway ? ZOOM_STEP_MILKYWAY : ZOOM_STEP) * sign;
+        const min = milkyway ? MIN_DIST_MILKYWAY : mode === 'galaxy' ? MIN_DIST_GALAXY : mode === 'neighborhood' ? MIN_DIST_NEIGHBORHOOD : minDist;
+        const max = milkyway ? MAX_DIST_MILKYWAY : mode === 'galaxy' ? MAX_DIST_GALAXY : mode === 'neighborhood' ? MAX_DIST_NEIGHBORHOOD : MAX_DIST_SOLAR;
         if (newDist < min || newDist > max) return false;
 
-        if (!free) {
+        if (anchorPoint) {
+            // ancré sur l'étoile survolée : la cible glisse vers elle
+            offset.copy(anchorPoint).sub(controls.target).multiplyScalar(1 - newDist / dist);
+            controls.target.add(offset);
+            camera.position.add(offset);
+        } else if (!free) {
             this.raycaster.setFromCamera(ndc.set(ndcX, ndcY), camera);
             camera.getWorldDirection(forward);
             plane.setFromNormalAndCoplanarPoint(forward, controls.target);
@@ -159,6 +213,18 @@ export class CameraRig {
         camera.position.copy(controls.target).add(offset);
         this.targetDist = newDist;
         return true;
+    }
+
+    /** Applique clipPlanesFor ; ne recalcule la projection que si near ou far change de plus de 10 %. */
+    updateClipPlanes() {
+        const { camera } = this;
+        const { near, far } = clipPlanesFor(this.distance());
+        const changed = (a, b) => Math.abs(a - b) > b * 0.1;
+        if (changed(near, camera.near) || changed(far, camera.far)) {
+            camera.near = near;
+            camera.far = far;
+            camera.updateProjectionMatrix();
+        }
     }
 
     /**
