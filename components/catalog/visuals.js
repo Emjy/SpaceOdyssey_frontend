@@ -1,4 +1,5 @@
 import { SHAPE_THUMBS } from '../../engine/config';
+import { moonTextureUrl } from '../../engine/bodies/moon';
 
 // ── Couleurs des planètes solaires (hors API) ─────────────────────────────
 
@@ -27,7 +28,6 @@ export const VISUAL_TYPE_LABELS = {
 
 export const PLANET_TEXTURE_BASE = '/textures/planets';
 export const STAR_TEXTURE_BASE = '/textures/stars';
-export const MOON_TEXTURE_BASE = '/textures/moons';
 
 // Reprend exactement les données de PLANET_DATA (engine/config.js)
 export const SOLAR_RING_DATA = {
@@ -147,7 +147,7 @@ export function getBodyVisual(body, kind) {
         const tone = getMoonCatalogTone(body);
         return {
             variant: 'moon',
-            texture: `${MOON_TEXTURE_BASE}/${normalized}.jpg`,
+            texture: moonTextureUrl(normalized), // null sans photo : pas de requête vouée à l'échec
             glowColor: tone.glow,
             tintColor: tone.tint,
             shapeImage: SHAPE_THUMBS[normalized] ?? null,

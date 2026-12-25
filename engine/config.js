@@ -76,16 +76,11 @@ export const SUN_BOIL_SPEED = 0.00115;
 export const SUN_PULSE_SPEED = 0.00062;
 
 // Modèles de forme réels (NASA NAIF : Phobos DLR/Mars Express, Deimos Thomas/Viking).
-// En attendant le chargement, ou en cas d'échec, la forme procédurale ci-dessous s'applique.
+// En attendant le chargement, ou en cas d'échec, la forme procédurale (moonRelief.js) s'applique.
 export const SHAPE_MODELS = { phobos: '/models/phobos.bin', deimos: '/models/deimos.bin' };
 
 /** Vignettes du catalogue rendues depuis ces modèles (scripts/data/render-shape-thumbs.mjs). */
 export const SHAPE_THUMBS = { phobos: '/textures/moons/shape/phobos.png', deimos: '/textures/moons/shape/deimos.png' };
-
-export const IRREGULAR_MOON_SHAPES = {
-    phobos: { seed: 1.73, amplitude: 0.22 },
-    deimos: { seed: 4.21, amplitude: 0.14 },
-};
 
 // Tout est calculé en espace 3D : pas de couture UV, rendu naturel.
 

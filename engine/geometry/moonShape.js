@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { IRREGULAR_MOON_SHAPES } from '../config';
-import { getMoonStretch } from '../../lib/bodies';
+import { getMoonStretch, moonMeanRadiusKm } from '../../lib/bodies';
+import { displaceMoonGeometry, reliefAmplitude } from '../materials/moonRelief';
 import { makeSphere } from './primitives';
 
 export function applyMoonStretch(geometry, stretch) {
@@ -20,30 +20,6 @@ export function applyMoonStretch(geometry, stretch) {
     }
 
     position.needsUpdate = true;
-}
-
-export function deformMoonGeometry(geometry, { seed, amplitude }) {
-    const position = geometry.attributes.position;
-    const normal = geometry.attributes.normal;
-    const vertex = new THREE.Vector3();
-    const direction = new THREE.Vector3();
-
-    for (let i = 0; i < position.count; i++) {
-        vertex.fromBufferAttribute(position, i);
-        direction.fromBufferAttribute(normal, i);
-
-        const waviness =
-            Math.sin((direction.x + seed) * 4.7) * 0.5 +
-            Math.cos((direction.y - seed * 0.7) * 5.9) * 0.3 +
-            Math.sin((direction.z + seed * 1.3) * 7.1) * 0.2;
-        const displacement = 1 + waviness * amplitude;
-
-        vertex.multiplyScalar(displacement);
-        position.setXYZ(i, vertex.x, vertex.y, vertex.z);
-    }
-
-    position.needsUpdate = true;
-    geometry.computeVertexNormals();
 }
 
 export function getMoonColor(moonBody) {
@@ -96,18 +72,14 @@ export function getMoonColor(moonBody) {
     return { color: toHex(r, g, b), emissive: toHex(er, eg, eb) };
 }
 
+/** Maillage d'une lune : vraies proportions et relief procédural pour les petits corps, sphère sinon. */
 export function makeMoonMesh(moonId, moonBody, radius, color, emissive, segments = 24) {
-    const mesh = makeSphere(radius, color, emissive, segments);
+    const amplitude = reliefAmplitude(moonMeanRadiusKm(moonBody));
+    const mesh = makeSphere(radius, color, emissive, amplitude > 0 ? Math.max(segments, 64) : segments);
     const stretch = getMoonStretch(moonBody);
-    const shapePreset = IRREGULAR_MOON_SHAPES[moonId];
-
     applyMoonStretch(mesh.geometry, stretch);
-
-    if (shapePreset) {
-        deformMoonGeometry(mesh.geometry, shapePreset);
-    } else if (stretch) {
-        mesh.geometry.computeVertexNormals();
-    }
+    if (amplitude > 0) displaceMoonGeometry(mesh.geometry, moonId, amplitude);
+    else if (stretch) mesh.geometry.computeVertexNormals();
 
     mesh.geometry.computeBoundingSphere();
     mesh.userData.renderRadius = mesh.geometry.boundingSphere?.radius ?? radius;

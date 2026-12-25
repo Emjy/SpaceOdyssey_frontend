@@ -69,6 +69,16 @@ describe('BodyPreview (aperçu du catalogue, même construction que l\'orbite)',
         preview.dispose();
     });
 
+    test('lune sans photo : aucune requête, surface procédurale au premier travail', () => {
+        const loader = fakeLoader();
+        const preview = new BodyPreview({ kind: 'moon', body: { id: 'pandore', meanRadius: 40.7, dimension: '103×80×64' }, loadTexture: loader.load, loadShape: () => {} });
+        expect(loader.urls()).toEqual([]);
+        expect(preview.needsWork).toBe(true);
+        preview.work();
+        expect(preview.body.mesh.material.map).toBeInstanceOf(THREE.DataTexture);
+        preview.dispose();
+    });
+
     test('texture arrivée après dispose : libérée, non appliquée', () => {
         const loader = fakeLoader();
         const preview = new BodyPreview({ kind: 'planet', body: { id: 'mars' }, loadTexture: loader.load });
