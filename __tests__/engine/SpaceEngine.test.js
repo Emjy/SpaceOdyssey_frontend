@@ -51,7 +51,7 @@ describe('SpaceEngine', () => {
         const events = [];
         engine.on('select', (e) => events.push(['select', e]));
         engine.on('travel', (e) => events.push(['travel', e]));
-        engine.setView({ system: 'neighborhood' });
+        engine.setView({ system: null });
         engine.setData({ neighborhood: { stars: NEIGHBORS } });
         expect(engine.getInteractiveObjects()).toHaveLength(1);
         expect(engine.travelTo('hyg:1')).toBe(true);
@@ -68,7 +68,7 @@ describe('SpaceEngine', () => {
         const { engine, advance } = makeEngine();
         const selects = [];
         engine.on('select', (e) => selects.push(e));
-        engine.setView({ system: 'neighborhood' });
+        engine.setView({ system: null });
         engine.setData({ neighborhood: { stars: NEIGHBORS } });
         engine.travelTo('hyg:1');
         advance(500);

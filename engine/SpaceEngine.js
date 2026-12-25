@@ -15,7 +15,7 @@ import { NeighborhoodWorld } from './worlds/NeighborhoodWorld';
 import { MilkyWayWorld } from './worlds/MilkyWayWorld';
 import { layerOpacities } from './worlds/milkyWayLod';
 import { StarTravel } from './camera/StarTravel';
-import { GalaxyWorld } from './worlds/GalaxyWorld';
+import { ExternalGalaxyWorld } from './worlds/ExternalGalaxyWorld';
 import { SolarSystemWorld } from './worlds/SolarSystemWorld';
 import { ExoSystemWorld } from './worlds/ExoSystemWorld';
 import { MoonSystem } from './worlds/MoonSystem';
@@ -91,11 +91,10 @@ export class SpaceEngine {
             scene: this.scene,
             camera: this.camera,
             sharedTextures: this.sharedTextures,
-            onSunTexture: (tex) => this.galaxy.setSunTexture(tex),
             loadTexture,
             maxTextureSize: this.renderer.capabilities?.maxTextureSize ?? HD_MIN_TEXTURE_SIZE,
         };
-        this.galaxy = new GalaxyWorld(this.ctx).build();
+        this.galaxy = new ExternalGalaxyWorld(this.ctx).build();
         this.exo = null;
         const { ambient, starLight } = makeStarLights();
         this.starLight = starLight;
@@ -208,10 +207,7 @@ export class SpaceEngine {
      */
     setView(view = {}) {
         const prev = this.view;
-        // Ancien niveau « Voisinage solaire » : c'est désormais un endroit de la Voie lactée.
-        const toNeighborhood = view.system === 'neighborhood';
-        const patch = toNeighborhood ? { ...view, system: null } : view;
-        const next = { ...prev, ...patch, selection: { ...EMPTY_SELECTION, ...(patch.selection ?? prev.selection) } };
+        const next = { ...prev, ...view, selection: { ...EMPTY_SELECTION, ...(view.selection ?? prev.selection) } };
         this.view = next;
         const wasMilkyWay = prev.system == null && !prev.externalGalaxy;
         const milkyWayChanged = wasMilkyWay !== this.isMilkyWayMode();
@@ -240,7 +236,6 @@ export class SpaceEngine {
         if (next.selection.moon !== prev.selection.moon) this.moonsDirty = true;
 
         if (milkyWayChanged || next.system !== prev.system) this.applyModeCamera();
-        if (toNeighborhood && this.isMilkyWayMode()) this.flyToView('neighborhood');
         this.loop.setIdleFps(next.system == null ? GALAXY_IDLE_FPS : SOLAR_SYSTEM_IDLE_FPS);
         this.loop.boost(); // 60 FPS pendant les mouvements de caméra qui suivent un changement de vue
     }
@@ -513,7 +508,10 @@ export class SpaceEngine {
         this.controls.update();
         this.updateAmbient();
         this.renderer.render(this.scene, this.camera);
-        if (isTestMode() && window.__SPACE_TEST__) window.__SPACE_TEST__.ready = true;
+        if (isTestMode() && window.__SPACE_TEST__) {
+            window.__SPACE_TEST__.ready = true;
+            window.__SPACE_TEST__.engine = this; // scénarios de parité (liste de choix)
+        }
     }
 
     /**

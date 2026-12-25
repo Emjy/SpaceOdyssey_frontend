@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { random } from '../../lib/testMode';
+import { randomStream } from '../../lib/testMode';
 import {
     MOON_VISIBLE_SIZE_FACTOR, MOON_VISIBLE_SIZE_MIN, MOON_VISIBLE_SIZE_MAX_FACTOR, SELECTED_MOON_VISIBLE_MIN,
 } from '../config';
@@ -25,6 +25,7 @@ const finiteValues = (values) => values.filter((v) => Number.isFinite(v) && v > 
 export class MoonSystem {
     /** @param {{ loadTexture?: Function, maxTextureSize?: number }} ctx */
     constructor(ctx = {}) {
+        this.random = randomStream('moons'); // suite propre : captures de parité stables
         this.ctx = ctx;
         this.entries = [];
         this.textureCache = {}; // id → texture photo (2K puis 4K), conservée entre deux reconstructions
@@ -81,7 +82,7 @@ export class MoonSystem {
             this.applyShape(moon.id, mesh);
             orbitGroup.add(mesh);
 
-            const angle = random() * Math.PI * 2;
+            const angle = this.random() * Math.PI * 2;
             mesh.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
             this.entries.push({
                 orbitGroup, mesh, arc, halo, angle, radius,

@@ -238,7 +238,6 @@ const NavigationMenu = memo(({
         if (isMilkyWayGalaxyActive) return 'Étoiles';
         if (isGalaxyOverviewSelection(selectedMilkyWay)) return 'Étoile';
         if (selectedMilkyWay === 'Solar System') return 'Soleil';
-        if (selectedMilkyWay === 'Neighborhood') return 'Étoiles'; // ancien niveau : c'est la Voie lactée
         return selectedMilkyWay; // hostname de l'exoétoile
     }, [selectedMilkyWay, isMilkyWayGalaxyActive]);
 

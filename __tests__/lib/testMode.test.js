@@ -37,3 +37,21 @@ test('avec ?test=1, l\'horloge n\'avance que via advanceClock', () => {
     expect(tm.now()).toBe(16);
     expect(window.__SPACE_TEST__.advanceClock).toBe(tm.advanceClock);
 });
+
+test('avec ?test=1, randomStream(nom) ne dépend pas des tirages faits ailleurs', () => {
+    window.history.pushState({}, '', '/?test=1');
+    const a = loadTestMode();
+    const seqA = Array.from({ length: 4 }, a.randomStream('solar'));
+    const b = loadTestMode();
+    for (let i = 0; i < 1000; i++) b.random(); // un autre monde a beaucoup tiré
+    const seqB = Array.from({ length: 4 }, b.randomStream('solar'));
+    expect(seqB).toEqual(seqA);
+    expect(Array.from({ length: 4 }, b.randomStream('exo'))).not.toEqual(seqA);
+});
+
+test('hors mode test, randomStream délègue à Math.random', () => {
+    const tm = loadTestMode();
+    const spy = jest.spyOn(Math, 'random').mockReturnValue(0.42);
+    expect(tm.randomStream('solar')()).toBe(0.42);
+    spy.mockRestore();
+});

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { random } from '../../lib/testMode';
+import { randomStream } from '../../lib/testMode';
 import { PLANET_DATA } from '../config';
 import { makeTrailArc, makeSphere } from '../geometry/primitives';
 import { primeBoilingMesh } from '../geometry/boiling';
@@ -24,8 +24,9 @@ const MAX_HD_PLANETS = 2;
  * Construit (ou reconstruit) par setData ; sans données d'API, les valeurs par défaut s'appliquent.
  */
 export class SolarSystemWorld {
-    /** @param {{ scene: THREE.Scene, sharedTextures: { selectionRing: THREE.Texture }, onSunTexture?: Function }} ctx */
+    /** @param {{ scene: THREE.Scene, sharedTextures: { selectionRing: THREE.Texture } }} ctx */
     constructor(ctx) {
+        this.random = randomStream('solar'); // suite propre : captures de parité stables
         this.ctx = ctx;
         this.root = null;
         this.planets = {};
@@ -93,7 +94,7 @@ export class SolarSystemWorld {
             const hoverSprite = makeHoverSprite(sharedTextures.selectionRing);
             tiltGroup.add(hoverSprite);
 
-            const angle = random() * Math.PI * 2;
+            const angle = this.random() * Math.PI * 2;
             group.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
             this.planets[cfg.name] = Object.assign(body, { orbitGroup, group, arc, proxy, hoverSprite, angle, r, speed });
         });
@@ -117,7 +118,7 @@ export class SolarSystemWorld {
             const r = inner + (i / Math.max(asteroids.length - 1, 1)) * spread + ((i % 3) - 1) * 0.22;
             const size = THREE.MathUtils.clamp((asteroid.meanRadius ?? 40) / 900, 0.035, 0.18);
             const mesh = makeSphere(size, '#a59a8a', '#120f0b', 18);
-            const angle = random() * Math.PI * 2;
+            const angle = this.random() * Math.PI * 2;
             const y = ((i % 5) - 2) * 0.08;
             mesh.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
             mesh.userData = { type: 'asteroid', name: asteroid.id };
@@ -153,14 +154,12 @@ export class SolarSystemWorld {
 
         this.loadTexture('/textures/stars/soleil.jpg', (tex) => {
             if (!current()) { tex.dispose(); return; }
-            tex.userData.shared = true; // aussi portée par le Soleil de la galaxie, qui la libère
             const mat = this.sun.material;
             mat.map = tex;
             mat.emissiveMap = tex;
             mat.color.set(0xffffff);
             mat.emissive.set(0xffffff);
             mat.needsUpdate = true;
-            this.ctx.onSunTexture?.(tex);
         });
 
         PLANET_DATA.forEach((cfg) => {

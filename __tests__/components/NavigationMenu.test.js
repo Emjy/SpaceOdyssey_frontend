@@ -32,11 +32,6 @@ describe('NavigationMenu', () => {
         expect(focusNeighborhood).toHaveBeenCalled();
     });
 
-    test('ancienne valeur « Neighborhood » : le fil affiche « Étoiles »', () => {
-        renderMenu({ selectedMilkyWay: 'Neighborhood' });
-        expect(screen.getByRole('button', { name: /Étoiles/ })).toBeTruthy();
-    });
-
     test('étoiles : rubriques, exoétoiles triées par distance avec la distance affichée', () => {
         const { container } = renderMenu({ focusNeighborhood: noop });
         openSegment('Étoiles');

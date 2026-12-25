@@ -3,10 +3,6 @@ import { DEFAULT_CAM_DIST, SOLAR_SYSTEM_DEFAULT_POSITION, SOLAR_SYSTEM_INTRO_POS
 import { getObjectRenderRadius, getDistanceForScreenFraction } from '../scale/screenFraction';
 
 export const MAX_DIST_SOLAR = 180;
-export const MAX_DIST_GALAXY = 360;
-export const MIN_DIST_GALAXY = 75;
-export const MIN_DIST_NEIGHBORHOOD = 0.5;
-export const MAX_DIST_NEIGHBORHOOD = 250;
 const ZOOM_STEP = 0.06;
 
 // Voie lactée (1 unité = 1 al) : de 0,5 al d'une étoile à la galaxie entière.
@@ -92,7 +88,7 @@ export class CameraRig {
      * - 'solar-default' : vue d'ensemble du système (up inchangé, comme l'original) ;
      * - 'top' / 'side' : vues du dessus et de face ;
      * - 'reset' : vue orbitale au-dessus de la cible actuelle (`{ galaxy: true }` → vue d'ensemble) ;
-     * - 'galaxy' : Voie lactée vue du dessus ; 'external-galaxy' : image d'une galaxie externe ;
+     * - 'milkyway-*' : vues de la Voie lactée (MILKYWAY_PRESETS) ; 'external-galaxy' : image d'une galaxie externe ;
      * - 'intro' : point de départ de l'arrivée dans un système.
      */
     /** Position et cible d'une vue de la Voie lactée, sans bouger la caméra (pour les vols). */
@@ -143,21 +139,10 @@ export class CameraRig {
                 camera.position.set(t.x, t.y + dist * 0.555, t.z + dist * 0.832);
             }
             break;
-        case 'galaxy':
-            controls.target.set(0, 0, 0);
-            camera.up.set(0, 0, -1);
-            camera.position.set(0, 220, 0);
-            break;
         case 'external-galaxy':
             camera.up.set(0, 1, 0);
             camera.position.set(0, 220, 0);
             controls.target.set(0, 0, 0);
-            break;
-        case 'neighborhood':
-            // vue du voisinage solaire (1 unité = 1 al) : le Soleil au centre, à ~32 al
-            controls.target.set(0, 0, 0);
-            camera.up.set(0, 1, 0);
-            camera.position.set(18, 12, 24);
             break;
         case 'intro': {
             const p = SOLAR_SYSTEM_INTRO_POSITION;
@@ -172,7 +157,7 @@ export class CameraRig {
             break;
         }
         camera.lookAt(controls.target);
-        controls.enabled = !['galaxy', 'external-galaxy', 'intro'].includes(name);
+        controls.enabled = !['external-galaxy', 'intro'].includes(name);
         this.holdDistance();
         controls.update();
     }
@@ -187,8 +172,8 @@ export class CameraRig {
         const dist = this.distance();
         const milkyway = mode === 'milkyway';
         const newDist = dist + dist * (milkyway ? ZOOM_STEP_MILKYWAY : ZOOM_STEP) * sign;
-        const min = milkyway ? MIN_DIST_MILKYWAY : mode === 'galaxy' ? MIN_DIST_GALAXY : mode === 'neighborhood' ? MIN_DIST_NEIGHBORHOOD : minDist;
-        const max = milkyway ? MAX_DIST_MILKYWAY : mode === 'galaxy' ? MAX_DIST_GALAXY : mode === 'neighborhood' ? MAX_DIST_NEIGHBORHOOD : MAX_DIST_SOLAR;
+        const min = milkyway ? MIN_DIST_MILKYWAY : minDist;
+        const max = milkyway ? MAX_DIST_MILKYWAY : MAX_DIST_SOLAR;
         if (newDist < min || newDist > max) return false;
 
         if (anchorPoint) {

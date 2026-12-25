@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CameraRig, MIN_DIST_GALAXY, MAX_DIST_GALAXY } from '../../engine/camera/CameraRig';
+import { CameraRig } from '../../engine/camera/CameraRig';
 import { GalaxyTransition } from '../../engine/camera/GalaxyTransition';
 import { SpaceEngine } from '../../engine/SpaceEngine';
 import { fakeRendererFactory, fakeScheduler, makeSystems } from '../helpers/engine';
@@ -27,20 +27,11 @@ describe('CameraRig', () => {
         expect(camera.up.toArray()).toEqual([0, 1, 0]);
     });
 
-    test('preset galaxy : vue du dessus à 220, contrôles coupés', () => {
+    test('preset external-galaxy : vue du dessus à 220, contrôles coupés', () => {
         const { rig, camera, controls } = makeRig();
-        rig.preset('galaxy');
+        rig.preset('external-galaxy');
         expect(camera.position.toArray()).toEqual([0, 220, 0]);
         expect(controls.enabled).toBe(false);
-    });
-
-    test('zoomAt en mode galaxie reste entre 75 et 360', () => {
-        const { rig, camera } = makeRig();
-        camera.position.set(0, 200, 0);
-        for (let i = 0; i < 100; i++) rig.zoomAt(0, 0, -1, { mode: 'galaxy', free: true });
-        expect(rig.distance()).toBeGreaterThanOrEqual(MIN_DIST_GALAXY);
-        for (let i = 0; i < 100; i++) rig.zoomAt(0, 0, 1, { mode: 'galaxy', free: true });
-        expect(rig.distance()).toBeLessThanOrEqual(MAX_DIST_GALAXY);
     });
 
     test('zoomAt en mode solaire respecte la distance minimale et 180 au plus', () => {

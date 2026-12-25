@@ -23,6 +23,26 @@ async function setting(page, label) {
     await page.getByText(label, { exact: true }).click();
 }
 
+/** Clique là où au moins deux systèmes tombent dans le rayon de prise (liste de choix attendue). */
+async function clickCrowdedSystem(page) {
+    const point = await page.evaluate(() => {
+        const engine = window.__SPACE_TEST__.engine;
+        const { camera, milkyWay } = engine;
+        const viewport = engine.viewportSize();
+        const v = camera.position.clone();
+        for (const s of milkyWay.systems) {
+            v.set(s.galactic.x, s.galactic.y, s.galactic.z).project(camera);
+            if (v.z > 1 || Math.abs(v.x) > 0.8 || Math.abs(v.y) > 0.8) continue;
+            const cursor = { x: (v.x + 1) / 2 * viewport.width, y: (1 - v.y) / 2 * viewport.height };
+            if (milkyWay.pickSystems(camera, cursor, viewport).length >= 2) return cursor;
+        }
+        return null;
+    });
+    if (!point) throw new Error('aucun groupe de systèmes à l\'écran pour la liste de choix');
+    await page.mouse.click(point.x, point.y);
+    await page.getByRole('listbox').waitFor({ timeout: 5000 });
+}
+
 // Joués dans l'ordre, sur une même page.
 export const SCENARIOS = [
     { name: '01-voie-lactee', frames: 60, run: async () => {} },
@@ -36,5 +56,9 @@ export const SCENARIOS = [
     { name: '09-vue-dessus', frames: 120, run: async (p) => { await p.getByText('Vue orbitale', { exact: true }).click(); await setting(p, 'Vue du dessus'); } },
     { name: '10-vue-cote', frames: 120, run: (p) => setting(p, 'Vue de face') },
     { name: '11-reset', frames: 120, run: (p) => p.keyboard.press('r') },
-    { name: '12-voisinage', frames: 120, run: (p) => pick(p, 'Soleil', 'Voisinage solaire') },
+    { name: '12-voisinage', frames: 360, run: (p) => pick(p, 'Soleil', 'Voisinage solaire') },
+    { name: '13-vue-ensemble', frames: 360, run: (p) => p.getByRole('button', { name: "Vue d'ensemble" }).click() },
+    { name: '14-par-la-tranche', frames: 360, run: (p) => p.getByRole('button', { name: 'Par la tranche' }).click() },
+    { name: '15-pres-du-soleil', frames: 360, run: (p) => p.getByRole('button', { name: 'Aller au Soleil' }).click() },
+    { name: '16-liste-choix', frames: 30, run: clickCrowdedSystem },
 ];
