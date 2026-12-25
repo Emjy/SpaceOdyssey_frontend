@@ -15,9 +15,14 @@ n'est plus utilisé : toutes les données passent par les routes `app/api/*`.
 
 Fichier statique `public/data/neighborhood.json` : ~4 060 étoiles à moins de 100 al, tirées du
 catalogue **HYG Database v4.1** (astronexus, licence **CC BY-SA 4.0**, crédit affiché dans le panneau
-du voisinage). Régénéré par `npm run data:neighborhood [csv local]`
-(`scripts/data/build-neighborhood.mjs` + `neighborhoodBuilder.js`). Chargé à la demande par
-`hooks/useNeighborhoodData.js`, seulement à l'entrée dans le voisinage (≈ 130 Ko gzip).
+de recherche). Régénéré par `npm run data:neighborhood [csv local]`
+(`scripts/data/build-neighborhood.mjs` + `neighborhoodBuilder.js`). Chargé par
+`hooks/useNeighborhoodData.js` dans la Voie lactée, une fois la page au repos (`requestIdleCallback`,
+≈ 130 Ko gzip).
+
+Textures précalculées de la galaxie : `public/textures/galaxy/glow.webp` et `dust.webp` (1024², WebP),
+générées par `npm run data:galaxy` (`scripts/data/build-galaxy.mjs` + `galaxyMaps.js`) à partir du
+même modèle que le moteur (`engine/geometry/milkyWayModel.js`).
 
 `/api/exoplanets` sélectionne aussi `ra`, `dec`, `hd_name`, `hip_name` : chaque système porte
 `distanceLy`, `galactic` (position réelle, `null` sans ra/dec/distance), `hd` et `hip`.
@@ -25,10 +30,9 @@ du voisinage). Régénéré par `npm run data:neighborhood [csv local]`
 ### Coordonnées (`lib/astro/coordinates.js`)
 
 Repère galactique en années-lumière, Soleil à l'origine : **x vers le centre galactique**,
-**y vers le pôle nord galactique**, **z vers l = 90°**. `equatorialToGalactic(raDeg, decDeg, distLy)`
+**y vers le pôle nord galactique**, **z vers l = 270°** (repère direct). `equatorialToGalactic(raDeg, decDeg, distLy)`
 (matrice J2000), `PC_TO_LY = 3.26156`, `bvToColor(bv)` (indice B-V → couleur RVB).
-Dans le voisinage, 1 unité de scène = 1 al. Sur la carte de la galaxie, `engine/geometry/galacticMap.js`
-place les systèmes au-delà de 100 al depuis le marqueur du Soleil (26 000 al du centre).
+Toute la Voie lactée est **un seul espace** à 1 unité de scène = 1 al ; centre galactique en (26 000, 0, 0).
 
 `hooks/useSpaceData.js` charge tout en parallèle mais **n'attend que le système solaire**
 (planètes + astéroïdes) pour afficher l'app. Exoplanètes et galaxies arrivent ensuite.
@@ -45,9 +49,17 @@ place les systèmes au-delà de 100 al depuis le marqueur du Soleil (26 000 al d
   `exoPlanetCanvas`, `visuals` (couleurs, classes spectrales), `scale` (échelles, formats),
   `StarCanvas` (seul composant autorisé à utiliser Three.js : l'étoile en shader du carrousel).
 - `components/NavigationMenu.js`, `components/Informations.js` — menus et panneau d'infos.
-- `hooks/useFocusManager.js` — sélection / focus des objets (`focusNeighborhood` pour le voisinage).
-- `components/NeighborhoodPanel.js` — recherche d'étoile (`lib/search.js`), compteur de voyage,
-  fiche d'arrivée ; rendu seulement en mode voisinage (menu Étoiles → « Voisinage solaire »).
+- `hooks/useFocusManager.js` — sélection / focus des objets (`focusNeighborhood` : retour dans la
+  Voie lactée et vol vers le Soleil, via `flyNeighborhoodNonce`).
+- `components/NeighborhoodPanel.js` — « Recherche d'étoiles » (étoiles HYG et systèmes, `lib/search.js`),
+  repliée en un bouton, ouverte d'office pendant un voyage et à l'arrivée ; compteur de voyage, fiche
+  d'arrivée ; affiché dans la Voie lactée.
+- `components/ViewToolbar.js` — barre des vues, en bas au centre, selon le contexte : Voie lactée (vue
+  d'ensemble, par la tranche, Soleil, voisinage) ou système visité (vue par défaut, de face, du dessus,
+  zone habitable) ; `components/PickList.js` — liste de choix quand plusieurs systèmes sont sous le clic.
+- Mise en page : sur ordinateur, fil d'Ariane légendé puis choix Vue orbitale / Catalogue en haut à gauche,
+  fiche à droite, recherche en bas à gauche ; sous 980 px, une rangée unique en bas (recherche, vues,
+  fiche) et des panneaux qui s'ouvrent au-dessus.
 
 ## Moteur 3D (`engine/`)
 
@@ -58,13 +70,13 @@ engine/
   SpaceEngine.js          façade publique (seul point d'entrée de l'interface)
   config.js               constantes (échelles, caméra, animations, PLANET_DATA)
   core/                   events.js (Emitter), RenderLoop.js (FPS adaptatif), createRenderer.js
-  camera/                 CameraRig.js (vues, distance, suivi, zoom), GalaxyTransition.js
-                          (galaxie → système), StarTravel.js (vol d'étoile en étoile),
-                          focus.js (distances liées à la sélection)
+  camera/                 CameraRig.js (vues, distance, suivi, zoom, plans de coupe), CameraFlight.js
+                          (vols en distance logarithmique), GalaxyTransition.js (plongée vers un système),
+                          StarTravel.js (vol d'étoile en étoile), focus.js (distances liées à la sélection)
   input/                  PointerInput.js (survol, clic, glisser, molette, pincement),
-                          sceneInteraction.js (gestes → actions du moteur)
-  worlds/                 GalaxyWorld, SolarSystemWorld, MoonSystem, ExoSystemWorld,
-                          NeighborhoodWorld (+ neighborhoodLabels.js),
+                          sceneInteraction.js (gestes → actions du moteur), screenPick.js (prise écran)
+  worlds/                 MilkyWayWorld (+ milkyWayLod.js), ExternalGalaxyWorld, SolarSystemWorld,
+                          MoonSystem, ExoSystemWorld, NeighborhoodWorld (+ neighborhoodLabels.js),
                           planetParts.js (pièces communes), starLight.js (lumière de l'étoile)
   bodies/                 construction des corps partagée par les mondes et le catalogue :
                           solarPlanet.js, exoPlanet.js, moon.js
@@ -79,9 +91,12 @@ engine/
 const engine = new SpaceEngine(container);           // crée canvas, caméra, boucle
 engine.setData({ planets, asteroids, starSystems, galaxies, neighborhood: { stars } });   // partiel, idempotent
 engine.setView({ system, galaxyKey, externalGalaxy, selection: { planet, moon, asteroid },
-                 showHabitableZone, paused });       // partiel ; system null = Voie lactée,
-                                                     // 'neighborhood' = voisinage solaire
-engine.travelTo(entryId); engine.cancelTravel();     // vol dans le voisinage (false hors mode)
+                 showHabitableZone, paused });       // partiel ; system null = Voie lactée
+engine.flyToView(name);                              // 'overview' | 'edge' | 'sun' | 'neighborhood'
+engine.goToSystem(id);                               // vol vers un système puis plongée (select galaxy-star)
+engine.choosePick(id); engine.closePickList();       // liste de choix
+engine.on('pickList', (list) => …);                  // { x, y, items: [{ systemId, name, distanceLy }] } ou null
+engine.travelTo(entryId); engine.cancelTravel();     // vol vers une étoile HYG ou un système (Voie lactée)
 engine.getNeighborhoodStar(id);                      // fiche simple d'une étoile du voisinage
 engine.on('travel', (t) => …);                       // { id, name, progress, traveledLy, totalLy } puis null
 engine.on('neighborhoodEntries', (entries) => …);    // [{ id, name, aliases }] pour la recherche par nom
@@ -94,10 +109,30 @@ engine.on('tooltip', (tip) => …);                    // { text, x, y } ou null
 engine.dispose();                                    // libère tout, retire le canvas
 ```
 
-### Voisinage solaire
+### Voie lactée : un seul espace
+
+- **Repère** : Soleil à l'origine, 1 unité = 1 al, x → centre galactique, y → pôle nord, z → l = 270°.
+- **Modèle** (`engine/geometry/milkyWayModel.js`, pur) : barre, quatre bras (Persée, Sagittaire,
+  Scutum-Centaure, Règle) en spirales logarithmiques bruitées (fBm), éperon d'Orion ; unités de 100 al,
+  `modelToScene` fait la réflexion vers la scène (bras traînants vus du nord).
+- **Couches** (`MilkyWayWorld`) : lueur et poussière en textures précalculées sur deux quads, nuages de
+  points (disque, géantes, bulbe, fond, éperon d'Orion, étoiles locales) générés **par tranches** de 500
+  dans un budget de 4 ms par image (échantillonnage d'importance sur une grille 256²), Sagittarius A*,
+  marqueur du Soleil, libellés, un point par système NASA. Budgets : 200 000 points sur ordinateur,
+  80 000 sur téléphone.
+- **Fondus** (`milkyWayLod.js`, `layerOpacities(distance)`) : chaque couche apparaît ou s'efface selon la
+  distance caméra–cible ; de près, les étoiles HYG (`NeighborhoodWorld`) prennent le relais.
+- **Caméra** : zoom multiplicatif ancré au curseur entre 0,5 et 150 000 al, déplacement au glisser,
+  plans near/far adaptés à la distance ; vues larges reculées sur écran étroit.
+- **Prise** : en espace écran (`screenPick.js`, rayon 14 px) ; un système → vol puis plongée, plusieurs
+  → `pickList`.
+- **Vols** : `CameraFlight` interpole la distance en logarithme (durée 1,2 à 4,5 s).
+- **Galaxies externes** : `ExternalGalaxyWorld` affiche seulement leur image.
+
+### Étoiles proches (HYG)
 
 `NeighborhoodWorld` dessine les étoiles HYG en un seul `THREE.Points` (taille fixe à l'écran,
-couleur B-V modulée par la magnitude absolue) et un anneau pour chaque étoile ayant des planètes.
+couleur B-V modulée par la magnitude absolue), en fondu dans la Voie lactée à moins de ~1 000 al.
 Les systèmes NASA sont rattachés à une étoile HYG par HD, puis HIP, puis à la plus proche
 (≤ 0,5 al) ; sinon (ou si l'étoile est déjà prise par un autre système) ils forment leur propre
 entrée. Le nom NASA d'un système rattaché devient un alias de l'étoile : la recherche ne propose
@@ -139,8 +174,8 @@ Chaque monde reçoit `ctx = { scene, camera, sharedTextures }` et expose
 ## Règles de performance de la scène 3D
 
 - **Un seul système exoplanétaire existe à la fois** : `SpaceEngine.syncExoSystem()` construit le
-  système visité et libère le précédent. Seuls les marqueurs d'étoiles de la galaxie (géométrie
-  partagée) existent pour tous les systèmes.
+  système visité et libère le précédent. Dans la Voie lactée, tous les systèmes tiennent dans un seul
+  `THREE.Points`.
 - La boucle de rendu passe à 60 FPS pendant une interaction ou une transition, baisse au repos
   (48 FPS en galaxie, 36 en système), s'arrête quand l'onglet est caché et quand la scène est
   masquée (`paused` : catalogue ou galaxie externe en plein écran).
@@ -154,7 +189,7 @@ Chaque monde reçoit `ctx = { scene, camera, sharedTextures }` et expose
 | `npm test` | tests Jest (moteur avec renderer simulé, adaptateur, catalogue) |
 | `npm run lint` | ESLint 9 (config Next) |
 | `npm run build` puis `npx next start -p 3202` | serveur pour les deux outils suivants |
-| `node scripts/visual/parity.mjs --capture scripts/visual/out/<nom> --port 3202` | captures des 12 scénarios en mode test (`?test=1` : aléatoire à graine fixe, horloge manuelle) |
+| `node scripts/visual/parity.mjs --capture scripts/visual/out/<nom> --port 3202` | captures des 16 scénarios en mode test (`?test=1` : aléatoire à graine fixe, horloge manuelle) |
 | `node scripts/visual/parity.mjs --compare <dirA> <dirB>` | comparaison pixel (≤ 0,5 % de pixels différents) |
 | `npm run bench -- --port 3202 --runs 3 --compare scripts/bench/out/reference.json` | temps d'affichage et mémoire retenue (après GC), tolérance +10 % |
 

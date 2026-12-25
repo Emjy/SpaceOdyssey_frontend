@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CameraRig, MIN_DIST_GALAXY, MAX_DIST_GALAXY } from '../../engine/camera/CameraRig';
+import { CameraRig } from '../../engine/camera/CameraRig';
 import { GalaxyTransition } from '../../engine/camera/GalaxyTransition';
 import { SpaceEngine } from '../../engine/SpaceEngine';
 import { fakeRendererFactory, fakeScheduler, makeSystems } from '../helpers/engine';
@@ -27,20 +27,11 @@ describe('CameraRig', () => {
         expect(camera.up.toArray()).toEqual([0, 1, 0]);
     });
 
-    test('preset galaxy : vue du dessus à 220, contrôles coupés', () => {
+    test('preset external-galaxy : vue du dessus à 220, contrôles coupés', () => {
         const { rig, camera, controls } = makeRig();
-        rig.preset('galaxy');
+        rig.preset('external-galaxy');
         expect(camera.position.toArray()).toEqual([0, 220, 0]);
         expect(controls.enabled).toBe(false);
-    });
-
-    test('zoomAt en mode galaxie reste entre 75 et 360', () => {
-        const { rig, camera } = makeRig();
-        camera.position.set(0, 200, 0);
-        for (let i = 0; i < 100; i++) rig.zoomAt(0, 0, -1, { mode: 'galaxy', free: true });
-        expect(rig.distance()).toBeGreaterThanOrEqual(MIN_DIST_GALAXY);
-        for (let i = 0; i < 100; i++) rig.zoomAt(0, 0, 1, { mode: 'galaxy', free: true });
-        expect(rig.distance()).toBeLessThanOrEqual(MAX_DIST_GALAXY);
     });
 
     test('zoomAt en mode solaire respecte la distance minimale et 180 au plus', () => {
@@ -67,6 +58,8 @@ describe('GalaxyTransition', () => {
         marker.position.set(30, 0, 10);
         const t = new GalaxyTransition(camera, controls);
         expect(t.startApproach(marker, 'exo_a')).toBe(true);
+        const v = new GalaxyTransition(camera, controls);
+        expect(v.startApproach(new THREE.Vector3(30, 0, 10), 'exo_v')).toBe(true); // position seule acceptée
         let result = null;
         for (let i = 0; i < 200 && !result?.done; i++) result = t.update({ deltaFrames: 1 });
         expect(result.done).toBe('exo_a');
@@ -91,7 +84,7 @@ describe('SpaceEngine — transitions', () => {
         engine.setData({ planets: [], starSystems: systems });
         const selects = [];
         engine.on('select', (e) => selects.push(e));
-        engine.transition.startApproach(engine.galaxy.getStarMarker(systems[0].id), systems[0].id);
+        engine.transition.startApproach(engine.milkyWay.getSystemPosition(systems[0].id), systems[0].id);
         for (let i = 0; i < 10; i++) advance();
         expect(engine.transition.phase).toBe('galaxy-approach');
         engine.setView({ system: systems[1].id });
@@ -110,7 +103,7 @@ describe('SpaceEngine — transitions', () => {
         const overlays = [];
         engine.on('select', (e) => selects.push(e));
         engine.on('overlay', (o) => overlays.push(o));
-        engine.transition.startApproach(engine.galaxy.getStarMarker('solar'), 'solar');
+        engine.transition.startApproach(engine.milkyWay.getSystemPosition('solar'), 'solar');
         for (let i = 0; i < 200 && !selects.length; i++) advance();
         expect(selects).toEqual([{ type: 'galaxy-star', id: 'solar', systemId: 'solar' }]);
         engine.setView({ system: 'solar' });

@@ -91,10 +91,14 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         setNbMoons(0);
     }, []);
 
-    /** Niveau « voisinage solaire » : les étoiles réelles à moins de 100 al. */
+    /**
+     * Voisinage solaire : un endroit de la Voie lactée (les étoiles réelles à moins de 100 al) ;
+     * on revient dans la Voie lactée et la caméra y vole (flyNeighborhoodNonce).
+     */
+    const [flyNeighborhoodNonce, setFlyNeighborhoodNonce] = useState(0);
     const focusNeighborhood = useCallback(() => {
         setInfos(SPECIAL_OBJECTS.soleil);
-        setSelectedMilkyWay('Neighborhood');
+        setSelectedMilkyWay(null);
         setSelectedSolarSystem(null);
         setSelectedPlanet(null);
         setSelectedAsteroid(null);
@@ -104,6 +108,7 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         setFocusOneMoon(false);
         setMoons([]);
         setNbMoons(0);
+        setFlyNeighborhoodNonce((n) => n + 1);
     }, []);
 
     const focusCatalogGalaxy = useCallback((galaxy) => {
@@ -233,6 +238,16 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         setInfos(extraStarObjects[systemId] ?? SPECIAL_OBJECTS.soleil);
     }, [starSystemMilkyWayKey, extraStarObjects]);
 
+    /**
+     * Étoile choisie au menu : depuis la Voie lactée, la caméra y vole puis plonge (le système s'ouvre
+     * à l'arrivée, par l'événement select du moteur) ; ailleurs, ouverture directe.
+     */
+    const [flyToSystemRequest, setFlyToSystemRequest] = useState({ id: null, nonce: 0 });
+    const flyToStarSystem = useCallback((systemId) => {
+        if (selectedMilkyWay == null) setFlyToSystemRequest((r) => ({ id: systemId, nonce: r.nonce + 1 }));
+        else focusStarSystem(systemId);
+    }, [selectedMilkyWay, focusStarSystem]);
+
     const focusMoon = useCallback(async (moonName, _planetName) => {
         const isAlreadySelected = selectedMoon === moonName;
 
@@ -273,6 +288,9 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
 
         focusMilkyWay,
         focusNeighborhood,
+        flyNeighborhoodNonce,
+        flyToStarSystem,
+        flyToSystemRequest,
         focusCatalogGalaxy,
         patchGalaxyInfos,
         focusSagittarusA,

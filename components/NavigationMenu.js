@@ -5,6 +5,14 @@ import { MdChevronRight, MdKeyboardArrowDown, MdSearch } from 'react-icons/md';
 import styles from '../styles/HomePage.module.css';
 import { GALAXIES, isGalaxyOverviewSelection } from '../data/galaxies';
 
+const formatLy = (ly) => ly.toLocaleString('fr-FR', { maximumFractionDigits: ly < 100 ? 1 : 0 });
+/** « 12,5 al · 3 planètes » (distance inconnue : planètes seules). */
+function systemMeta(sys) {
+    const n = sys.planets?.length ?? 0;
+    const planets = `${n} planète${n > 1 ? 's' : ''}`;
+    return Number.isFinite(sys.distanceLy) ? `${formatLy(sys.distanceLy)} al · ${planets}` : planets;
+}
+
 // ─── Dropdown générique avec recherche ───────────────────────────────────────
 
 function Dropdown({ items, onClose, searchThreshold = 8 }) {
@@ -78,14 +86,19 @@ function Dropdown({ items, onClose, searchThreshold = 8 }) {
 
 // ─── Bouton de section breadcrumb ────────────────────────────────────────────
 
-function NavSegment({ label, isOpen, onClick }) {
+function NavSegment({ caption, label, isOpen, onClick }) {
     return (
         <button
             type="button"
             className={`${styles.navTrigger} ${isOpen ? styles.navTriggerOpen : ''}`}
             onClick={onClick}
+            aria-label={`${caption} : ${label}`}
+            aria-expanded={isOpen}
         >
-            <span className={styles.navTriggerLabel}>{label}</span>
+            <span className={styles.navTriggerText}>
+                <span className={styles.navTriggerCaption} aria-hidden>{caption}</span>
+                <span className={styles.navTriggerLabel}>{label}</span>
+            </span>
             <MdKeyboardArrowDown className={`${styles.navTriggerIcon} ${isOpen ? styles.navTriggerIconOpen : ''}`} />
         </button>
     );
@@ -197,7 +210,7 @@ const NavigationMenu = memo(({
         return 'Voie Lactée';
     }, [infos, selectedMilkyWay]);
 
-    const galaxyItems = useMemo(() => catalogGalaxies.map((galaxy) => ({
+    const galaxyEntries = useMemo(() => catalogGalaxies.map((galaxy) => ({
         id: galaxy.id,
         label: galaxy.name,
         active:
@@ -212,43 +225,66 @@ const NavigationMenu = memo(({
                 : () => focusCatalogGalaxy?.(galaxy),
     })), [catalogGalaxies, infos, selectedMilkyWay, focusMilkyWay, focusCatalogGalaxy]);
 
+    // Notre galaxie d'abord, puis les autres (rubriques)
+    const galaxyItems = useMemo(() => {
+        const ours = galaxyEntries.filter((g) => g.id === 'milkyway');
+        const others = galaxyEntries.filter((g) => g.id !== 'milkyway');
+        return [
+            { id: 'gal-ours', label: 'Notre galaxie', kind: 'label' },
+            ...ours,
+            { id: 'gal-others', label: 'Autres galaxies', kind: 'label' },
+            ...others,
+        ];
+    }, [galaxyEntries]);
+
     // ── Niveau 2 : Étoile ────────────────────────────────────────────────────
 
     const starLabel = useMemo(() => {
-        if (isMilkyWayGalaxyActive) return 'Étoiles';
-        if (isGalaxyOverviewSelection(selectedMilkyWay)) return 'Étoile';
+        if (isMilkyWayGalaxyActive) return 'Choisir une étoile';
+        if (isGalaxyOverviewSelection(selectedMilkyWay)) return 'Choisir une étoile';
         if (selectedMilkyWay === 'Solar System') return 'Soleil';
-        if (selectedMilkyWay === 'Neighborhood') return 'Voisinage solaire';
         return selectedMilkyWay; // hostname de l'exoétoile
     }, [selectedMilkyWay, isMilkyWayGalaxyActive]);
 
+    // Exoétoiles de la plus proche à la plus lointaine (distance inconnue en dernier)
+    const sortedExoSystems = useMemo(() => [...exoplanetSystems].sort(
+        (a, b) => (a.distanceLy ?? Infinity) - (b.distanceLy ?? Infinity)
+    ), [exoplanetSystems]);
+
     const starItems = useMemo(() => [
-        ...(focusNeighborhood ? [{
-            id: 'neighborhood',
-            label: 'Voisinage solaire',
-            active: selectedMilkyWay === 'Neighborhood',
-            dot: '#7fd4ff',
-            meta: '100 al',
-            onClick: focusNeighborhood,
-        }] : []),
+        { id: 'near-label', label: 'Près de nous', kind: 'label' },
         {
             id: 'solar',
             label: 'Soleil',
             active: selectedMilkyWay === 'Solar System',
             dot: '#ffe880',
-            meta: 'G2V',
+            meta: 'G2V · notre étoile',
             onClick: () => focusStarSystem('solar'),
         },
-        { id: 'exo-divider', label: loadingExo && exoplanetSystems.length === 0 ? 'Exoétoiles (chargement…)' : `Exoétoiles (${exoplanetSystems.length})`, kind: 'label' },
-        ...exoplanetSystems.map((sys) => ({
+        ...(focusNeighborhood ? [{
+            id: 'neighborhood',
+            label: 'Voisinage solaire',
+            active: false,
+            dot: '#7fd4ff',
+            meta: '100 al autour',
+            onClick: focusNeighborhood,
+        }] : []),
+        {
+            id: 'exo-divider',
+            label: loadingExo && exoplanetSystems.length === 0
+                ? 'Exoétoiles (chargement…)'
+                : `Exoétoiles (${exoplanetSystems.length}) · de la plus proche à la plus lointaine`,
+            kind: 'label',
+        },
+        ...sortedExoSystems.map((sys) => ({
             id: sys.id,
             label: sys.name,
             active: selectedMilkyWay === sys.milkyWayKey,
             dot: sys.starColor,
-            meta: `${sys.planets.length}p`,
+            meta: systemMeta(sys),
             onClick: () => focusStarSystem(sys.id),
         })),
-    ], [exoplanetSystems, loadingExo, selectedMilkyWay, focusStarSystem, focusNeighborhood]);
+    ], [exoplanetSystems.length, sortedExoSystems, loadingExo, selectedMilkyWay, focusStarSystem, focusNeighborhood]);
 
     // ── Niveau 3 : Planète / corps ───────────────────────────────────────────
 
@@ -263,7 +299,7 @@ const NavigationMenu = memo(({
             return selectedPlanet; // nom de la planète exo
         }
         if (selectedSolarSystem === 'Asteroid Belt') return "Ceinture d'astéroïdes";
-        return 'Corps célestes';
+        return 'Choisir un corps';
     }, [selectedPlanet, selectedAsteroid, selectedSolarSystem, planets, asteroids, activeSystemId]);
 
     const planetItems = useMemo(() => {
@@ -309,7 +345,7 @@ const NavigationMenu = memo(({
     // ── Niveau 4 : Lune ──────────────────────────────────────────────────────
 
     const moonLabel = useMemo(() => {
-        if (!selectedMoon) return 'Lunes';
+        if (!selectedMoon) return 'Choisir une lune';
         return moonItems.find((m) => m.id === selectedMoon)?.englishName ?? selectedMoon;
     }, [selectedMoon, moonItems]);
 
@@ -327,7 +363,7 @@ const NavigationMenu = memo(({
 
     const segments = useMemo(() => {
         const list = [
-            { id: 'galaxy', label: galaxyLabel, items: galaxyItems },
+            { id: 'galaxy', caption: 'Galaxie', label: galaxyLabel, items: galaxyItems },
         ];
 
         // Niveau étoile : visible seulement quand un système stellaire est actif
@@ -336,17 +372,17 @@ const NavigationMenu = memo(({
             || selectedMilkyWay === 'Solar System'
             || (!!selectedMilkyWay && !isGalaxyOverviewSelection(selectedMilkyWay))
         ) {
-            list.push({ id: 'star', label: starLabel, items: starItems });
+            list.push({ id: 'star', caption: 'Étoile', label: starLabel, items: starItems });
         }
 
         // Niveau planète : visible si un système stellaire est actif
         if (activeSystemId && planetItems.length > 0) {
-            list.push({ id: 'planet', label: planetLabel, items: planetItems });
+            list.push({ id: 'planet', caption: 'Corps céleste', label: planetLabel, items: planetItems });
         }
 
         // Niveau lune : visible si des lunes sont disponibles
         if (activeSystemId === 'solar' && moonDropItems.length > 0) {
-            list.push({ id: 'moon', label: moonLabel, items: moonDropItems });
+            list.push({ id: 'moon', caption: 'Lune', label: moonLabel, items: moonDropItems });
         }
 
         return list;
@@ -364,6 +400,7 @@ const NavigationMenu = memo(({
                     <React.Fragment key={seg.id}>
                         <div className={styles.navGroup}>
                             <NavSegment
+                                caption={seg.caption}
                                 label={seg.label}
                                 isOpen={openMenu === seg.id}
                                 onClick={() => toggleMenu(seg.id)}

@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { MdInfo, MdInfoOutline, MdSettings } from 'react-icons/md';
+import { MdInfo, MdInfoOutline } from 'react-icons/md';
 
 import styles from '../styles/HomePage.module.css';
 
@@ -13,21 +13,17 @@ import NavigationMenu   from './NavigationMenu';
 import Informations     from './Informations';
 import CatalogView      from './catalog/CatalogView';
 import InfinityLoader   from './InfinityLoader';
-import useMediaQuery from '../hooks/useMediaQuery';
 
 const SpaceScene = dynamic(() => import('./SpaceScene'), { ssr: false });
 
 export default function HomePage() {
     // Petit écran : le choix de vue passe sous le fil d'Ariane (rendu par NavigationMenu).
-    const compactHeader = useMediaQuery('(max-width: 980px)');
     const [mobileInfoOpen, setMobileInfoOpen] = useState(false);
     const [resetViewNonce, setResetViewNonce] = useState(0);
     const [topDownNonce, setTopDownNonce] = useState(0);
     const [sideViewNonce, setSideViewNonce] = useState(0);
     const [viewMode, setViewMode] = useState('orbital'); // 'orbital' | 'catalog'
     const [showHZ, setShowHZ] = useState(true);
-    const [settingsOpen, setSettingsOpen] = useState(false);
-    const settingsRef = useRef(null);
 
     const { planets, asteroids, exoplanetSystems, galaxies, loading, loadingExo } = useSpaceData();
 
@@ -52,6 +48,9 @@ export default function HomePage() {
 
         focusMilkyWay,
         focusNeighborhood,
+        flyNeighborhoodNonce,
+        flyToStarSystem,
+        flyToSystemRequest,
         focusAndromeda,
         focusCatalogGalaxy,
         patchGalaxyInfos,
@@ -63,17 +62,6 @@ export default function HomePage() {
         focusMoon,
         focusStarNonce,
     } = useFocusManager(planets, asteroids, exoplanetSystems);
-
-    useEffect(() => {
-        if (!settingsOpen) return;
-        function onClickOutside(e) {
-            if (settingsRef.current && !settingsRef.current.contains(e.target)) {
-                setSettingsOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', onClickOutside);
-        return () => document.removeEventListener('mousedown', onClickOutside);
-    }, [settingsOpen]);
 
     const selectedExternalGalaxy = infos?.bodyType === 'Galaxy' && infos?.id !== 'milkyway' ? infos : null;
     const orbitalGalaxyImage = selectedExternalGalaxy?.image ?? selectedExternalGalaxy?.orbitalImage ?? null;
@@ -105,9 +93,11 @@ export default function HomePage() {
         );
     }
 
-    const handleResetView = () => {
-        setResetViewNonce((value) => value + 1);
-        setSettingsOpen(false);
+    /** Vues du système visité (barre des vues). */
+    const handleSystemView = (view) => {
+        if (view === 'reset') setResetViewNonce((n) => n + 1);
+        else if (view === 'side') setSideViewNonce((n) => n + 1);
+        else if (view === 'top') setTopDownNonce((n) => n + 1);
     };
 
     const modeTabs = (
@@ -131,7 +121,6 @@ export default function HomePage() {
 
     return (
         <div className={`${styles.pageBackground} ${isCatalog ? styles.pageBackgroundCatalog : styles.pageBackgroundOrbital}`}>
-            {!compactHeader && <div className={styles.modeTabsShell}>{modeTabs}</div>}
 
             {/* Scène 3D — toujours montée, masquée en mode catalogue */}
             <div
@@ -161,6 +150,10 @@ export default function HomePage() {
                     showHZ={showHZ}
                     topDownNonce={topDownNonce}
                     sideViewNonce={sideViewNonce}
+                    flyNeighborhoodNonce={flyNeighborhoodNonce}
+                    flyToSystemRequest={flyToSystemRequest}
+                    onSystemView={handleSystemView}
+                    onToggleHZ={() => setShowHZ((v) => !v)}
                     paused={isCatalog || shouldUseExternalGalaxyHero}
                 />
             </div>
@@ -216,7 +209,7 @@ export default function HomePage() {
                 focusCatalogGalaxy={focusCatalogGalaxy}
                 focusSagittarusA={focusSagittarusA}
                 focusOnSolarSystem={focusOnSolarSystem}
-                focusStarSystem={focusStarSystem}
+                focusStarSystem={flyToStarSystem}
                 focusNeighborhood={focusNeighborhood}
                 focusPlanet={focusPlanet}
                 focusAsteroid={focusAsteroid}
@@ -231,56 +224,10 @@ export default function HomePage() {
                 setSelectedAsteroid={setSelectedAsteroid}
                 setMoons={setMoons}
                 bodyCount={planets.length + asteroids.length}
-                modeTabs={compactHeader ? modeTabs : null}
+                modeTabs={modeTabs}
                 currentView={selectedSolarSystem || 'Soleil'}
                 currentTarget={selectedPlanet || selectedAsteroid || selectedMoon || '—'}
             />
-
-            {/* Bouton settings — orbital uniquement, visible aussi sur mobile */}
-            {!isCatalog && (
-                <div className={styles.settingsShell} ref={settingsRef}>
-                    <button
-                        className={`${styles.settingsBtn} ${settingsOpen ? styles.settingsBtnOpen : ''}`}
-                        onClick={() => setSettingsOpen(v => !v)}
-                        type="button"
-                        aria-label="Options"
-                    >
-                        <MdSettings />
-                    </button>
-                    {settingsOpen && (
-                        <div className={styles.settingsDropdown}>
-                            <button
-                                className={styles.settingsItem}
-                                onClick={handleResetView}
-                                type="button"
-                            >
-                                Vue par défaut
-                            </button>
-                            <button
-                                className={styles.settingsItem}
-                                onClick={() => { setSideViewNonce(v => v + 1); setSettingsOpen(false); }}
-                                type="button"
-                            >
-                                Vue de face
-                            </button>
-                            <button
-                                className={styles.settingsItem}
-                                onClick={() => { setTopDownNonce(v => v + 1); setSettingsOpen(false); }}
-                                type="button"
-                            >
-                                Vue du dessus
-                            </button>
-                            <button
-                                className={`${styles.settingsItem} ${showHZ ? styles.settingsItemActive : ''}`}
-                                onClick={() => setShowHZ(v => !v)}
-                                type="button"
-                            >
-                                Zone habitable
-                            </button>
-                        </div>
-                    )}
-                </div>
-            )}
 
             {/* Panneau infos — visible dans les deux modes */}
             <aside className={`${styles.rightDock} ${isCatalog ? styles.rightDockCatalog : ''}`}>

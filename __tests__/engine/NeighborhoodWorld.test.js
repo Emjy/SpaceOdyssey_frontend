@@ -77,13 +77,23 @@ describe('NeighborhoodWorld', () => {
         expect(world.getStar('hyg:1').systemId).toBe('exo_sir');
     });
 
-    test('systèmes NASA arrivés après les étoiles : anneaux sans doublon', () => {
+    test('systèmes NASA arrivés après les étoiles : sans doublon (les marqueurs sont dans la Voie lactée)', () => {
         const { world } = makeWorld();
         world.setData({ stars: STARS });
         world.setData({ systems: [epsEri] });
         expect(vertexCount(world)).toBe(3);
         expect(world.getStar('hyg:2').hasPlanets).toBe(true);
-        expect(world.ringCount()).toBe(2); // Soleil + ε Eri
+        expect(world.root.getObjectsByProperty('type', 'Sprite').filter((o) => !o.userData.label)).toHaveLength(0);
+    });
+
+    test('setOpacity : étoiles et étiquettes, cachées à 0', () => {
+        const { world } = makeWorld();
+        world.setData({ stars: STARS });
+        world.setOpacity(0.4);
+        expect(world.points.material.opacity).toBeCloseTo(0.4, 5);
+        expect(world.points.visible).toBe(true);
+        world.setOpacity(0);
+        expect(world.points.visible).toBe(false);
     });
 
     test('systèmes au-delà de 100 al ou sans position ignorés', () => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { random } from '../../lib/testMode';
+import { randomStream } from '../../lib/testMode';
 import { makeTrailArc } from '../geometry/primitives';
 import { makeStarShaderMaterial } from '../materials/starShader';
 import { buildExoPlanetBody, applyExoTexture, animateExoBody, systemSeed } from '../bodies/exoPlanet';
@@ -17,6 +17,7 @@ export class ExoSystemWorld {
      * @param {object} system système stellaire (data/starSystems ou exoplanètes NASA)
      */
     constructor(ctx, system) {
+        this.random = randomStream('exo'); // suite propre : captures de parité stables
         this.ctx = ctx;
         this.system = system;
         this.planets = [];
@@ -62,7 +63,7 @@ export class ExoSystemWorld {
             const hoverSprite = makeHoverSprite(sharedTextures.selectionRing);
             tiltGroup.add(hoverSprite);
 
-            const angle = random() * Math.PI * 2;
+            const angle = this.random() * Math.PI * 2;
             group.position.set(Math.cos(angle) * cfg.r, 0, Math.sin(angle) * cfg.r);
             this.planets.push(Object.assign(body, {
                 orbitGroup, group, arc, proxy, hoverSprite,

@@ -1,35 +1,70 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { MdSearch, MdClose } from 'react-icons/md';
 import { searchEntries } from '../lib/search';
 import styles from '../styles/NeighborhoodPanel.module.css';
 
 const formatLy = (ly) => ly.toLocaleString('fr-FR', { maximumFractionDigits: ly < 10 ? 2 : 1 });
 
 /**
- * Panneau du voisinage solaire : recherche d'étoile, compteur de voyage, fiche d'arrivée.
+ * Recherche d'étoiles dans la Voie lactée (étoiles proches et systèmes à exoplanètes), repliée
+ * en un bouton ; compteur de voyage et fiche d'arrivée (le panneau s'ouvre alors de lui-même).
  * Le compteur est écrit directement dans le DOM par la scène (travelRef), sans re-render.
  */
 export default function NeighborhoodPanel({ status, entries = [], onTravel, arrival = null, traveling = false, travelRef }) {
     const [query, setQuery] = useState('');
+    // voyage en cours ou arrivée : panneau ouvert (ajustement pendant le rendu)
+    const busy = traveling || !!arrival;
+    const [open, setOpen] = useState(busy);
+    const inputRef = useRef(null);
     const results = useMemo(() => searchEntries(entries, query), [entries, query]);
+    const [wasBusy, setWasBusy] = useState(busy);
+    if (busy !== wasBusy) {
+        setWasBusy(busy);
+        if (busy) setOpen(true);
+    }
 
+    const [focusNonce, setFocusNonce] = useState(0);
+    useEffect(() => { if (focusNonce) inputRef.current?.focus(); }, [focusNonce]);
+
+    const openSearch = () => { setOpen(true); setFocusNonce((n) => n + 1); };
+    const close = () => { setOpen(false); setQuery(''); };
     const go = (id) => {
         onTravel?.(id);
         setQuery('');
     };
 
+    if (!open) {
+        return (
+            <section className={`${styles.panel} ${styles.collapsed}`} aria-label="Recherche d'étoiles">
+                <button type="button" className={styles.toggle} aria-expanded="false" aria-label="Rechercher une étoile" onClick={openSearch}>
+                    <MdSearch aria-hidden className={styles.toggleIcon} />
+                    <span className={styles.toggleLabel}>Rechercher une étoile</span>
+                </button>
+                <div className={styles.travel} ref={travelRef} hidden />
+            </section>
+        );
+    }
+
     return (
-        <section className={styles.panel} aria-label="Voisinage solaire">
-            <div className={styles.title}>Voisinage solaire · 100 années-lumière</div>
+        <section className={styles.panel} aria-label="Recherche d'étoiles">
+            <div className={styles.header}>
+                <div className={styles.title}>Recherche d&apos;étoiles</div>
+                <button type="button" className={styles.close} aria-label="Fermer la recherche" onClick={close}>
+                    <MdClose aria-hidden />
+                </button>
+            </div>
             <form role="search" onSubmit={(e) => { e.preventDefault(); if (results[0]) go(results[0].id); }}>
                 <input
+                    ref={inputRef}
                     id="neighborhood-search"
                     className={styles.search}
                     type="search"
-                    placeholder="Chercher une étoile (Sirius, Proxima…)"
+                    placeholder="Étoile ou système (Sirius, Kepler-90…)"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } }}
                     autoComplete="off"
                 />
             </form>

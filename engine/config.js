@@ -49,12 +49,6 @@ export const SELECTED_MOON_VISIBLE_MIN = 0.018;
 
 export const SUN_RADIUS = 5.5;
 
-export const GALAXY_ROTATION_SPEED = 0.00028;
-
-export const GALAXY_HALO_ROTATION_SPEED = 0.00004;
-
-export const GALAXY_SUN_ORBIT_RADIUS = 64;
-
 export const GALAXY_SUN_FOCUS_DISTANCE = 6.2;
 
 export const GALAXY_TO_SOLAR_APPROACH_STEP = 0.008;

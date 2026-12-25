@@ -6,10 +6,13 @@ import { EXTRA_STAR_SYSTEMS } from '../data/starSystems';
 import { useMoonBodies } from '../hooks/useMoonBodies';
 import useNeighborhoodData from '../hooks/useNeighborhoodData';
 import NeighborhoodPanel from './NeighborhoodPanel';
+import ViewToolbar from './ViewToolbar';
+import PickList from './PickList';
 import { TEXTURE_CREDIT } from '../engine/materials/textureManifest';
 
 const CREDIT_STYLE = {
-    position: 'absolute', left: 16, bottom: 10, margin: 0, fontSize: '0.7rem',
+    // au-dessus de la rangée du bas sur téléphone (variable posée par la feuille de la barre des vues)
+    position: 'absolute', left: 16, bottom: 'var(--scene-credit-bottom, 10px)', margin: 0, fontSize: '0.7rem',
     color: 'rgba(220, 230, 255, 0.5)', pointerEvents: 'none', zIndex: 2,
 };
 const OVERLAY_STYLE = {
@@ -43,17 +46,16 @@ const TOOLTIP_STYLE = {
 // et relancerait la reconstruction côté moteur.
 const NO_ITEMS = Object.freeze([]);
 
-/** Valeur de selectedMilkyWay pour le niveau « voisinage solaire ». */
-export const NEIGHBORHOOD_KEY = 'Neighborhood';
+const NO_FLIGHT = { id: null, nonce: 0 };
 
-/** Exécute `command` quand `nonce` change après le montage (jamais au montage). */
-function useNonceCommand(engineRef, nonce, command) {
+/** Exécute `command(arg)` quand `nonce` change après le montage (jamais au montage). */
+function useNonceCommand(engineRef, nonce, command, arg) {
     const lastRef = useRef(nonce);
     useEffect(() => {
         if (nonce === lastRef.current) return;
         lastRef.current = nonce;
-        if (nonce > 0) engineRef.current?.[command]();
-    }, [engineRef, nonce, command]);
+        if (nonce > 0) engineRef.current?.[command](arg);
+    }, [engineRef, nonce, command, arg]);
 }
 
 /**
@@ -82,8 +84,12 @@ export default function SpaceScene({
     paused = false,
     focusStarNonce = 0,
     showHZ = true,
+    onSystemView,
+    onToggleHZ,
     topDownNonce = 0,
     sideViewNonce = 0,
+    flyNeighborhoodNonce = 0,
+    flyToSystemRequest = NO_FLIGHT,
 }) {
     const mountRef = useRef(null);
     const overlayRef = useRef(null);
@@ -99,17 +105,17 @@ export default function SpaceScene({
     const travelRef = useRef(null);
     const [traveling, setTraveling] = useState(false);
     const [arrival, setArrival] = useState(null);
-    const [searchable, setSearchable] = useState(NO_ITEMS); // étoiles du voisinage, par nom (fournies par le moteur)
+    const [searchable, setSearchable] = useState(NO_ITEMS); // étoiles et systèmes, par nom (fournis par le moteur)
+    const [pickList, setPickList] = useState(null);
 
     const starSystems = useMemo(() => [...EXTRA_STAR_SYSTEMS, ...exoplanetSystems], [exoplanetSystems]);
     const activeSystem = selectedMilkyWay === 'Solar System'
         ? 'solar'
-        : selectedMilkyWay === NEIGHBORHOOD_KEY
-        ? 'neighborhood'
         : starSystems.find((system) => system.milkyWayKey === selectedMilkyWay)?.id ?? null;
     const externalGalaxy = useMemo(() => (
         infos?.bodyType === 'Galaxy' && infos?.id !== 'milkyway' ? infos : null
     ), [infos]);
+    const inMilkyWay = activeSystem == null && !externalGalaxy;
 
     const moonsHostPlanet = useMemo(() => {
         if (selectedMoon && selectedPlanet) return selectedPlanet;
@@ -123,8 +129,7 @@ export default function SpaceScene({
         engineRef.current = engine;
         engine.on('select', ({ type, id, systemId, parentId }) => {
             const cb = callbacksRef.current;
-            if (type === 'galaxy-star' && systemId === 'solar' && cb.focusNeighborhood) cb.focusNeighborhood();
-            else if (type === 'neighborhood-star') {
+            if (type === 'neighborhood-star') {
                 if (systemId) cb.focusStarSystem?.(systemId);
                 else setArrival(engine.getNeighborhoodStar(id));
             } else if (type === 'galaxy-star' || type === 'star') cb.focusStarSystem?.(systemId);
@@ -134,6 +139,7 @@ export default function SpaceScene({
         });
         engine.on('proximityPlanet', setProximityPlanet);
         engine.on('neighborhoodEntries', setSearchable);
+        engine.on('pickList', setPickList);
         engine.on('travel', (step) => {
             setTraveling(!!step);
             if (step && travelRef.current) {
@@ -163,12 +169,12 @@ export default function SpaceScene({
         engineRef.current?.setData({ planets, asteroids, starSystems, galaxies });
     }, [planets, asteroids, starSystems, galaxies]);
 
-    const inNeighborhood = activeSystem === 'neighborhood';
-    const neighborhood = useNeighborhoodData(inNeighborhood);
+    const neighborhood = useNeighborhoodData(inMilkyWay);
     useEffect(() => {
         if (neighborhood.status === 'ready') engineRef.current?.setData({ neighborhood: { stars: neighborhood.stars } });
     }, [neighborhood]);
-    if (!inNeighborhood && arrival) setArrival(null); // fiche effacée en quittant le niveau (ajustement pendant le rendu)
+    if (!inMilkyWay && arrival) setArrival(null); // fiche effacée en quittant la Voie lactée (ajustement pendant le rendu)
+    if (!inMilkyWay && pickList) setPickList(null);
 
     useEffect(() => {
         engineRef.current?.setView({
@@ -189,6 +195,15 @@ export default function SpaceScene({
     useNonceCommand(engineRef, topDownNonce, 'topView');
     useNonceCommand(engineRef, sideViewNonce, 'sideView');
     useNonceCommand(engineRef, focusStarNonce, 'focusStar');
+    useNonceCommand(engineRef, flyNeighborhoodNonce, 'flyToView', 'neighborhood');
+    // étoile choisie au menu : vol puis plongée ; sans position connue, ouverture directe
+    const lastFlightRef = useRef(flyToSystemRequest.nonce);
+    useEffect(() => {
+        const { id, nonce } = flyToSystemRequest;
+        if (nonce === lastFlightRef.current) return;
+        lastFlightRef.current = nonce;
+        if (nonce > 0 && engineRef.current && !engineRef.current.goToSystem(id)) callbacksRef.current.focusStarSystem?.(id);
+    }, [flyToSystemRequest]);
 
     return (
         <div style={{ position: 'absolute', inset: 0, background: '#000' }}>
@@ -198,15 +213,26 @@ export default function SpaceScene({
                 <span ref={tooltipTextRef} />
             </div>
             {activeSystem === 'solar' && <p style={CREDIT_STYLE}>{TEXTURE_CREDIT}</p>}
-            {inNeighborhood && (
-                <NeighborhoodPanel
-                    status={neighborhood.status}
-                    entries={searchable}
-                    onTravel={(id) => { setArrival(null); engineRef.current?.travelTo(id); }}
-                    arrival={arrival}
-                    traveling={traveling}
-                    travelRef={travelRef}
-                />
+            {inMilkyWay && (
+                <>
+                    <NeighborhoodPanel
+                        status={neighborhood.status}
+                        entries={searchable}
+                        onTravel={(id) => { setArrival(null); engineRef.current?.travelTo(id); }}
+                        arrival={arrival}
+                        traveling={traveling}
+                        travelRef={travelRef}
+                    />
+                    <ViewToolbar context="milkyway" onView={(name) => { setArrival(null); engineRef.current?.flyToView(name); }} />
+                    <PickList
+                        list={pickList}
+                        onChoose={(id) => engineRef.current?.choosePick(id)}
+                        onClose={() => engineRef.current?.closePickList()}
+                    />
+                </>
+            )}
+            {activeSystem != null && (
+                <ViewToolbar context="system" onView={onSystemView} showHZ={showHZ} onToggleHZ={onToggleHZ} />
             )}
         </div>
     );

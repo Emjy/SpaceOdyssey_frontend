@@ -95,7 +95,7 @@ describe('ExoSystemWorld', () => {
 });
 
 describe('textures partagées', () => {
-    test('texture du Soleil : gardée par la galaxie à la reconstruction du système solaire, libérée quand elle est remplacée', () => {
+    test('texture du Soleil : libérée à la reconstruction du système solaire et à la fermeture', () => {
         const calls = [];
         const loadTexture = (url, onLoad) => calls.push({ url, onLoad });
         const resolveSun = () => {
@@ -108,12 +108,10 @@ describe('textures partagées', () => {
         const engine = new SpaceEngine(document.createElement('div'), { rendererFactory: fakeRendererFactory(), scheduler: fakeScheduler(), now: () => 0, loadTexture });
         engine.setData({ planets: [] });
         const first = resolveSun();
-        expect(engine.galaxy.sun.material.map).toBe(first);
+        expect(engine.solar.sun.material.map).toBe(first);
         engine.setData({ planets: [{ id: 'mars' }] }); // reconstruction
-        expect(first.dispose).not.toHaveBeenCalled();
-        const second = resolveSun();
-        expect(engine.galaxy.sun.material.map).toBe(second);
         expect(first.dispose).toHaveBeenCalled();
+        const second = resolveSun();
         engine.dispose();
         expect(second.dispose).toHaveBeenCalled();
     });

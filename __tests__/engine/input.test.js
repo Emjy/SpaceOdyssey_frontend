@@ -84,6 +84,46 @@ describe('PointerInput', () => {
         element.dispatchEvent(wheel);
         expect(onZoom).toHaveBeenCalledTimes(1);
     });
+
+    test('pavé tactile : petits deltas → pas proportionnels, deltaY nul ignoré, cran plafonné', () => {
+        const { element, input, onZoom } = setup();
+        const wheel = (deltaY, deltaMode = 0) => {
+            const e = new Event('wheel', { cancelable: true });
+            Object.assign(e, { clientX: 400, clientY: 300, deltaY, deltaMode });
+            element.dispatchEvent(e);
+        };
+        wheel(4);
+        expect(onZoom).toHaveBeenLastCalledWith(0, 0, 0.04);
+        wheel(0);
+        expect(onZoom).toHaveBeenCalledTimes(1);
+        wheel(-900);
+        expect(onZoom).toHaveBeenLastCalledWith(0, 0, -1);
+        wheel(3, 1); // en lignes
+        expect(onZoom).toHaveBeenLastCalledWith(0, 0, 0.48);
+        input.dispose();
+    });
+
+    test('doigt : un tremblement de 5 px reste un toucher ; à la souris, 5 px est un glisser', () => {
+        const { element, input, onClick } = setup();
+        const ev = (type, x, pointerType) => Object.assign(pointer(type, x, 300), { pointerType });
+        element.dispatchEvent(ev('pointerdown', 400, 'touch'));
+        element.dispatchEvent(ev('pointermove', 405, 'touch'));
+        element.dispatchEvent(ev('pointerup', 405, 'touch'));
+        expect(onClick).toHaveBeenCalledTimes(1);
+        element.dispatchEvent(ev('pointerdown', 400, 'mouse'));
+        element.dispatchEvent(ev('pointermove', 405, 'mouse'));
+        element.dispatchEvent(ev('pointerup', 405, 'mouse'));
+        expect(onClick).toHaveBeenCalledTimes(1);
+        input.dispose();
+    });
+
+    test('clic droit sans mouvement : pas de sélection', () => {
+        const { element, input, onClick } = setup();
+        element.dispatchEvent(Object.assign(pointer('pointerdown', 400, 300), { button: 2 }));
+        element.dispatchEvent(Object.assign(pointer('pointerup', 400, 300), { button: 2 }));
+        expect(onClick).not.toHaveBeenCalled();
+        input.dispose();
+    });
 });
 
 describe('neighborhoodLabel', () => {

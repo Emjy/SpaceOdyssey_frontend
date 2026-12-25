@@ -32,13 +32,21 @@ export class GalaxyTransition {
         return this.phase !== 'idle';
     }
 
-    /** Lance la plongée vers le marqueur d'un système. Refusée si une transition est en cours. */
-    startApproach(starMarker, systemId) {
-        if (this.phase !== 'idle' || !starMarker) return false;
+    /**
+     * Lance la plongée vers un système : son marqueur (Object3D, suivi s'il bouge) ou sa position (Vector3).
+     * Refusée si une transition est en cours.
+     */
+    startApproach(star, systemId) {
+        if (this.phase !== 'idle' || !star) return false;
         const { camera, controls } = this;
-        starMarker.updateWorldMatrix(true, false);
-        starMarker.getWorldPosition(this.starWorld);
-        this.targetStar = starMarker;
+        if (star.isVector3) {
+            this.starWorld.copy(star);
+            this.targetStar = null;
+        } else {
+            star.updateWorldMatrix(true, false);
+            star.getWorldPosition(this.starWorld);
+            this.targetStar = star;
+        }
         this.phase = 'galaxy-approach';
         this.progress = 0;
         this.pendingSystemId = systemId;
@@ -76,8 +84,10 @@ export class GalaxyTransition {
     update({ deltaFrames }) {
         const { camera, controls } = this;
         if (this.phase === 'galaxy-approach') {
-            this.targetStar.updateWorldMatrix(true, false);
-            this.targetStar.getWorldPosition(this.starWorld);
+            if (this.targetStar) {
+                this.targetStar.updateWorldMatrix(true, false);
+                this.targetStar.getWorldPosition(this.starWorld);
+            }
             this.progress = Math.min(this.progress + GALAXY_TO_SOLAR_APPROACH_STEP * deltaFrames, 1);
             const eased = 1 - Math.pow(1 - this.progress, 3);
             controls.target.copy(this.tmpTarget.lerpVectors(this.startTarget, this.starWorld, eased));

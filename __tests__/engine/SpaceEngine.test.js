@@ -19,15 +19,16 @@ const NEIGHBORS = [
 ];
 
 describe('SpaceEngine', () => {
-    test('setData incrémental : 0 puis 400 systèmes → 400 marqueurs + le Soleil, sans doublon', () => {
+    test('setData incrémental : 0 puis 400 systèmes → 400 marqueurs dans la Voie lactée, sans doublon', () => {
         const { engine } = makeEngine();
         engine.setData({ starSystems: [] });
-        expect(engine.galaxy.getInteractiveObjects()).toHaveLength(1);
+        expect(engine.milkyWay.systemCount()).toBe(0);
         const systems = makeSystems(400);
         engine.setData({ starSystems: systems });
-        expect(engine.galaxy.getInteractiveObjects()).toHaveLength(401);
+        expect(engine.milkyWay.systemCount()).toBe(400);
         engine.setData({ starSystems: systems });
-        expect(engine.galaxy.getInteractiveObjects()).toHaveLength(401);
+        expect(engine.milkyWay.systemCount()).toBe(400);
+        expect(engine.milkyWay.getSystemPosition('solar').toArray()).toEqual([0, 0, 0]);
         engine.dispose();
     });
 
@@ -50,7 +51,7 @@ describe('SpaceEngine', () => {
         const events = [];
         engine.on('select', (e) => events.push(['select', e]));
         engine.on('travel', (e) => events.push(['travel', e]));
-        engine.setView({ system: 'neighborhood' });
+        engine.setView({ system: null });
         engine.setData({ neighborhood: { stars: NEIGHBORS } });
         expect(engine.getInteractiveObjects()).toHaveLength(1);
         expect(engine.travelTo('hyg:1')).toBe(true);
@@ -63,27 +64,29 @@ describe('SpaceEngine', () => {
         engine.dispose();
     });
 
-    test('voisinage : quitter le niveau pendant un vol l’annule sans select tardif', () => {
+    test('voisinage : ouvrir un système pendant un vol l’annule sans select tardif', () => {
         const { engine, advance } = makeEngine();
         const selects = [];
         engine.on('select', (e) => selects.push(e));
-        engine.setView({ system: 'neighborhood' });
+        engine.setView({ system: null });
         engine.setData({ neighborhood: { stars: NEIGHBORS } });
         engine.travelTo('hyg:1');
         advance(500);
-        engine.setView({ system: null });
+        engine.setView({ system: 'solar' });
         advance(5000);
         expect(selects).toEqual([]);
         expect(engine.travel.active).toBe(false);
         engine.dispose();
     });
 
-    test('voisinage : travelTo hors du niveau ou vers une étoile inconnue est refusé', () => {
+    test('voisinage : travelTo dans un système ou vers une étoile inconnue est refusé', () => {
         const { engine } = makeEngine();
         engine.setData({ neighborhood: { stars: NEIGHBORS } });
+        engine.setView({ system: 'solar' });
         expect(engine.travelTo('hyg:1')).toBe(false);
-        engine.setView({ system: 'neighborhood' });
+        engine.setView({ system: null });
         expect(engine.travelTo('hyg:404')).toBe(false);
+        expect(engine.travelTo('hyg:1')).toBe(true);
         engine.dispose();
     });
 

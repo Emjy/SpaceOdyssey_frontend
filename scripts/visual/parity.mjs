@@ -46,6 +46,7 @@ async function capture(outDir) {
 function compare(dirA, dirB) {
     let failed = 0;
     for (const { name } of SCENARIOS) {
+        if (!fs.existsSync(path.join(dirA, `${name}.png`))) { console.log(`NEUF ${name} (absent de la référence)`); continue; }
         const a = PNG.sync.read(fs.readFileSync(path.join(dirA, `${name}.png`)));
         const b = PNG.sync.read(fs.readFileSync(path.join(dirB, `${name}.png`)));
         const diff = new PNG({ width: a.width, height: a.height });

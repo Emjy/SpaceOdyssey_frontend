@@ -6,7 +6,6 @@ export const GALAXIES = [
         englishName: 'Milky Way',
         bodyType: 'Galaxy',
         image: '/milkyway.jpeg',
-        orbitalImage: '/milkyway_background.jpg',
         hasStars: true,
         subtitle: 'Galaxie spirale barrée',
         accent: '~200–400 Md étoiles',

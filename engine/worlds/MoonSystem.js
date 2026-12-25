@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { random } from '../../lib/testMode';
+import { randomStream } from '../../lib/testMode';
 import {
     MOON_VISIBLE_SIZE_FACTOR, MOON_VISIBLE_SIZE_MIN, MOON_VISIBLE_SIZE_MAX_FACTOR, SELECTED_MOON_VISIBLE_MIN,
 } from '../config';
@@ -60,6 +60,7 @@ export class MoonSystem {
         const maxPeriod = periods.length ? Math.max(...periods) : null;
         const hostSize = hostConfig.size;
 
+        const random = randomStream(`moons:${hostBody.id}`); // même suite à chaque reconstruction (captures stables)
         visible.forEach((moon, i) => {
             const radius = getCompressedMoonRadius(moon.semimajorAxis, minAxis, maxAxis) ?? (hostSize * 2.8 + i * hostSize * 1.1);
             const orbitGroup = new THREE.Group();

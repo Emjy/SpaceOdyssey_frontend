@@ -10,7 +10,8 @@
     "test": "jest",
     "test:visual": "node scripts/visual/parity.mjs",
     "bench": "node scripts/bench/perf.mjs",
-    "data:neighborhood": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/data/build-neighborhood.mjs"
+    "data:neighborhood": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/data/build-neighborhood.mjs",
+    "data:galaxy": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/data/build-galaxy.mjs"
   },
   "dependencies": {
     "next": "^16.5.3",
