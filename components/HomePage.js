@@ -104,10 +104,12 @@ export default function HomePage() {
             <button
                 type="button"
                 aria-pressed={!isCatalog}
+                aria-label="Vue orbitale"
                 className={`${styles.modeTab} ${!isCatalog ? styles.modeTabActive : ''}`}
                 onClick={() => setViewMode('orbital')}
             >
-                Vue orbitale
+                <span className={styles.modeTabLong}>Vue orbitale</span>
+                <span className={styles.modeTabShort} aria-hidden>3D</span>
             </button>
             <button
                 type="button"

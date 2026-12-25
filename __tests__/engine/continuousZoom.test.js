@@ -78,6 +78,37 @@ describe('vue unique : de la galaxie au Soleil', () => {
         engine.dispose();
     });
 
+    test.each([[30, 20], [-40, 45], [80, -30]])('viser à côté du Soleil (%i, %i px) y mène quand même, sans que la caméra le traverse', (dx, dy) => {
+        const crowd = Array.from({ length: 300 }, (_, i) => ({
+            id: `s${i}`, name: `S${i}`, planets: [], distanceLy: 60,
+            galactic: { x: 60 * Math.cos(i), y: 60 * Math.sin(i * 7), z: 60 * Math.sin(i) },
+        }));
+        const { engine, events, frame, wheel } = setup(crowd);
+        engine.controls.target.set(0.6, 0, 0);
+        engine.camera.position.set(4.6, 14, 20);
+        engine.rig.holdDistance();
+        engine.camera.lookAt(engine.controls.target);
+        frame();
+        const { width, height } = engine.viewportSize();
+        const sun = new THREE.Vector3().project(engine.camera);
+        const biggest = wheel(-1, () => events.length > 0, { x: sun.x + 2 * dx / width, y: sun.y - 2 * dy / height, max: 2500 });
+        expect(events[0]).toEqual({ type: 'galaxy-star', id: 'solar', systemId: 'solar' });
+        expect(biggest).toBeLessThan(0.1);
+        engine.dispose();
+    });
+
+    test('cible mal placée en profondeur : la caméra ne dépasse jamais l’étoile', () => {
+        const { engine, events, wheel } = setup();
+        engine.camera.position.set(0, 0, 6);
+        engine.controls.target.set(0, 0, -20); // bien derrière le Soleil
+        engine.rig.holdDistance();
+        engine.camera.updateMatrixWorld();
+        const biggest = wheel(-1, () => events.length > 0, { max: 2500 });
+        expect(events).toHaveLength(1);
+        expect(biggest).toBeLessThan(0.1);
+        engine.dispose();
+    });
+
     test('clic sur le Soleil depuis la galaxie : vol direct, sans liste de choix', () => {
         const near = [1, 2, 3].map((i) => ({ id: `s${i}`, name: `S${i}`, planets: [], distanceLy: 40, galactic: { x: 40, y: i, z: 0 } }));
         const { engine } = setup(near);
@@ -154,6 +185,24 @@ describe('vue unique : de la galaxie au Soleil', () => {
 });
 
 describe('zoom continu dans un système', () => {
+    test('de près, l’étoile décalée revient au centre sans faire rebondir la caméra', () => {
+        const { engine, frame } = setup();
+        engine.setView({ system: 'solar' });
+        engine.controls.target.set(6, 0, 0);
+        engine.camera.position.set(6, 12, 34);
+        engine.rig.holdDistance();
+        frame();
+        let last = engine.rig.distance();
+        for (let i = 0; i < 300; i++) {
+            const p = ndcOf(engine, engine.getStar());
+            if (i % 6 === 0) engine.interaction.onZoom(p.x, p.y, -1);
+            frame();
+            expect(engine.rig.distance()).toBeLessThan(last + 0.01);
+            last = engine.rig.distance();
+        }
+        engine.dispose();
+    });
+
     test('zoom sur une planète → sélection ; zoom arrière → retour au système à la même distance', () => {
         const { engine, events, wheel, frame } = setup();
         engine.setView({ system: 'solar' });

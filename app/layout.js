@@ -29,8 +29,9 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="fr">
-      <body className={`${spaceGrotesk.variable} ${plexMono.variable}`}>{children}</body>
+    // sur <html> : `:root` (globals.css) compose ses polices avec ces variables
+    <html lang="fr" className={`${spaceGrotesk.variable} ${plexMono.variable}`}>
+      <body>{children}</body>
     </html>
   );
 }

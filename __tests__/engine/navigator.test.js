@@ -139,11 +139,11 @@ test('toucher à côté d’une planète la choisit ; le pointeur de la souris e
     engine.camera.aspect = 390 / 664;
     engine.camera.updateProjectionMatrix();
     engine.camera.updateMatrixWorld();
-    const p = at('jupiter');
+    const p = at('terre'); // toujours dans le cadre, quelle que soit la date
     const beside = { x: p.x, y: p.y - p.radius - 20 };
     engine.interaction.onPointerClick(beside, null, false);
     expect(events).toEqual([]);
     engine.interaction.onPointerClick(beside, null, true);
-    expect(events).toEqual([{ type: 'planet', id: 'jupiter', systemId: 'solar' }]);
+    expect(events).toEqual([{ type: 'planet', id: 'terre', systemId: 'solar' }]);
     engine.dispose();
 });

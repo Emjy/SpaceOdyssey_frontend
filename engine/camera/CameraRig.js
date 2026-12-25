@@ -210,10 +210,23 @@ export class CameraRig {
         return true;
     }
 
-    /** Rapproche la cible (et la caméra avec elle) de `point`, d'une fraction du chemin restant. */
+    /**
+     * Ramène `point` vers le centre de l'écran, d'une fraction du chemin restant. La caméra ne se décale que
+     * de côté : en profondeur, seule la cible bouge, sinon la caméra pourrait traverser l'astre.
+     */
     recenter(point, fraction) {
         if (!(fraction > 0)) return;
-        this.followTarget(point, fraction);
+        const { camera, controls } = this;
+        const { offset, forward } = this.tmp;
+        forward.subVectors(controls.target, camera.position).normalize();
+        offset.subVectors(point, controls.target);
+        const depth = offset.dot(forward);
+        offset.addScaledVector(forward, -depth).multiplyScalar(fraction);
+        controls.target.add(offset);
+        camera.position.add(offset);
+        const distance = this.distance();
+        if (distance + depth > 0) controls.target.addScaledVector(forward, depth * fraction); // point devant la caméra
+        this.holdDistance();
     }
 
     /** Ramène peu à peu le haut de l'image vers le nord. */
@@ -247,13 +260,14 @@ export class CameraRig {
 
     /**
      * Rejoint la distance visée sans passer sous `minDist`.
-     * `instant` (suivi d'une lune) corrige d'un coup ; `free` resynchronise la distance visée.
+     * `instant` (suivi d'une lune) corrige d'un coup ; `free` (rien de sélectionné) garde la distance actuelle :
+     * la borne arrête le zoom, elle ne repousse jamais la caméra.
      */
     update({ damp, deltaMs = 1000 / 60 }, { minDist, instant = false, free = false }) {
         const { camera, controls } = this;
         const dir = this.tmp.dir.subVectors(camera.position, controls.target);
         const current = dir.length();
-        const desired = Math.max(this.targetDist, minDist);
+        const desired = Math.max(this.targetDist, free ? Math.min(minDist, current) : minDist);
         const rate = instant ? 1.0 : damp(0.06);
         if (Math.abs(current - desired) > 0.001) {
             const limit = instant ? Infinity : Math.exp(MAX_APPROACH_PER_S * deltaMs / 1000);

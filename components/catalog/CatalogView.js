@@ -431,7 +431,7 @@ export default function CatalogView({
             {level === 'planets' && activeSystem && (
                 <>
                     <div className={styles.sectionHeader}>
-                        <span className={styles.sectionTitle}>Planètes de {activeSystem.name}</span>
+                        <span className={styles.sectionTitle}>{activeSystem.id === 'solar' ? 'Planètes du Soleil' : `Planètes de ${activeSystem.name}`}</span>
                         <span className={styles.count}>{sortedPlanets.length}</span>
                         <div className={styles.sortControls}>
                             {[['distance', 'Distance'], ['size', 'Taille'], ['mass', 'Masse']].map(([key, label]) => (

@@ -27,7 +27,9 @@ const CALM_STEP = ZOOM_STEP / ZOOM_STEP_MILKYWAY;
 const LOCK_MOVE_PX = 24;       // le curseur a bougé : on cherche un nouvel astre
 const PULL_DISTANCE_LY = 80;   // en deçà, l'étoile visée glisse vers le centre de l'écran
 export const SUN_FIRST_LY = 600; // au-delà, le Soleil passe devant les étoiles voisines
-const SUN_FIRST_PX = 40;
+const SUN_FIRST_PX = 40;         // pendant un zoom, il passe devant jusqu'à ce que son système soit dessiné
+const DRAWN_SYSTEM_PX = [90, 160]; // autour d'un système déjà dessiné, viser à côté suffit…
+const DRAWN_SYSTEM_LY = [5, 30];   // … d'autant plus largement qu'on en est proche
 const RECENTER_FROM_LY = 20000;
 const STAR_PULL_PX = 30;       // viser l'étoile ou son bord la ramène au centre
 const PLANET_PICK_FRACTION = 0.06;   // la planète visée occupe 6 % de l'écran : elle est sélectionnée
@@ -171,13 +173,15 @@ export class ContinuousZoom {
         const distance = engine.rig.distance();
         const radius = distance < 60 ? 90 : distance < 600 ? 40 : 14;
         const viewport = engine.viewportSize();
-        if (distance > SUN_FIRST_LY) {
+        if (distance > DRAWN_SYSTEM_LY[1]) {
             // de loin, des milliers d'étoiles tiennent dans quelques pixels autour du Soleil : c'est lui, le repère, qu'on vise
             const around = engine.milkyWay.pickSystems(engine.camera, cursor, viewport, SUN_FIRST_PX);
             if (around.some(({ systemId }) => systemId === 'solar')) {
                 return { systemId: 'solar', position: () => engine.milkyWay.getSystemPosition('solar') };
             }
         }
+        const drawn = this.drawnSystem(cursor, viewport);
+        if (drawn) return drawn;
         const [system] = engine.milkyWay.pickSystems(engine.camera, cursor, viewport, radius);
         const near = engine.neighborhood.pickAt(engine.camera, cursor, viewport, radius);
         // à prise presque égale, l'étoile à planètes l'emporte (on peut y entrer)
@@ -186,6 +190,19 @@ export class ContinuousZoom {
             return { systemId: system.systemId, position: () => position };
         }
         return near ? { systemId: near.entry.systemId, position: () => near.entry.position } : null;
+    }
+
+    /** Système dessiné devant la caméra : une étoile lointaine alignée derrière lui ne doit pas détourner le zoom. */
+    drawnSystem(cursor, { width, height }) {
+        const { camera, milkyWay, nearSystemId } = this.engine;
+        const position = nearSystemId && milkyWay.getSystemPosition(nearSystemId);
+        if (!position) return null;
+        const p = this.tmp.copy(position).project(camera);
+        if (p.z < -1 || p.z > 1) return null;
+        const gap = Math.hypot((p.x + 1) / 2 * width - cursor.x, (1 - p.y) / 2 * height - cursor.y);
+        const far = THREE.MathUtils.smoothstep(camera.position.distanceTo(position), ...DRAWN_SYSTEM_LY);
+        const reach = THREE.MathUtils.lerp(DRAWN_SYSTEM_PX[1], DRAWN_SYSTEM_PX[0], far);
+        return gap <= reach ? { systemId: nearSystemId, position: () => position } : null;
     }
 
     // ── Système ─────────────────────────────────────────────────────────────
