@@ -30,6 +30,7 @@ const DISK_EXTENT = 520;
 const GRID = 256;
 const CELL = (DISK_EXTENT * 2) / GRID;
 const diskDensity = (m, armBias) => m.disk * (0.3 + m.arms * armBias) * (1 - m.dust * 0.7);
+const cornerDensity = (corners, k, armBias) => corners[k * 3] * (0.3 + corners[k * 3 + 1] * armBias) * (1 - corners[k * 3 + 2] * 0.7);
 
 /**
  * Tirage par importance : grille de majorants (coins des cellules × 1,3), cellule choisie selon son majorant,
@@ -44,7 +45,7 @@ function makeDiskSampler(armBias, corners) {
         for (let i = 0; i < GRID; i++) {
             let max = 0;
             for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-                max = Math.max(max, diskDensity(corners[(j + dj) * (GRID + 1) + i + di], armBias));
+                max = Math.max(max, cornerDensity(corners, (j + dj) * (GRID + 1) + i + di, armBias));
             }
             const b = max * 1.3 + 1e-5;
             bound[j * GRID + i] = b;
@@ -68,48 +69,52 @@ function makeDiskSampler(armBias, corners) {
     };
 }
 
-let diskCorners = null;
 const GRID_ROWS_PER_STEP = 16;
 
 /**
- * Calcule le modèle aux coins de la grille par paquets de lignes (une étape = ~10 ms),
- * pour que la construction s'étale sur plusieurs images. Partagé par le disque et les géantes.
+ * Grille du disque, propre à une génération (libérée avec elle) : aux coins, seules les trois valeurs
+ * du modèle utiles à la densité (disque, bras, poussière). Partagée par le disque et les géantes.
  */
-function* diskGridSteps() {
-    if (diskCorners) return;
-    const corners = new Array((GRID + 1) * (GRID + 1));
-    for (let j = 0; j <= GRID; j++) {
-        for (let i = 0; i <= GRID; i++) {
-            corners[j * (GRID + 1) + i] = model(-DISK_EXTENT + i * CELL, -DISK_EXTENT + j * CELL);
-        }
-        if (j % GRID_ROWS_PER_STEP === GRID_ROWS_PER_STEP - 1) yield;
+class DiskGrid {
+    constructor() {
+        this.corners = null;
+        this.samplers = {};
     }
-    diskCorners = corners;
-}
 
-function getDiskCorners() {
-    if (!diskCorners) Array.from(diskGridSteps());
-    return diskCorners;
-}
+    /** Calcule les coins par paquets de lignes (une étape = ~10 ms), pour étaler la construction. */
+    *steps() {
+        if (this.corners) return;
+        const corners = new Float64Array((GRID + 1) * (GRID + 1) * 3);
+        for (let j = 0; j <= GRID; j++) {
+            for (let i = 0; i <= GRID; i++) {
+                const m = model(-DISK_EXTENT + i * CELL, -DISK_EXTENT + j * CELL);
+                const k = (j * (GRID + 1) + i) * 3;
+                corners[k] = m.disk; corners[k + 1] = m.arms; corners[k + 2] = m.dust;
+            }
+            if (j % GRID_ROWS_PER_STEP === GRID_ROWS_PER_STEP - 1) yield;
+        }
+        this.corners = corners;
+    }
 
-const samplers = {};
-function sampleDisk(random, armBias) {
-    samplers[armBias] ||= makeDiskSampler(armBias, getDiskCorners());
-    return samplers[armBias](random);
+    sample(random, armBias) {
+        if (!this.corners) Array.from(this.steps());
+        this.samplers[armBias] ||= makeDiskSampler(armBias, this.corners);
+        return this.samplers[armBias](random);
+    }
 }
 
 /** Générateurs par couche : (aléa, couleur) → [mx, my, mz] en unités du modèle, ou [x, y, z] brut pour le fond. */
 const LAYERS = {
-    disk(r, c) {
-        const p = sampleDisk(r, 1.6);
+    disk(r, c, grid) {
+        const p = grid.sample(r, 1.6);
         const young = r.rnd() < Math.min(0.8, p.m.arms * 0.6);
         if (young) c.setHSL(0.6, 0.5, 0.65 + r.rnd() * 0.25);
         else c.setHSL(0.09 + r.rnd() * 0.04, 0.45, 0.45 + r.rnd() * 0.3);
         c.multiplyScalar(0.3);
         return [p.x, p.y, p.z];
     },
-    giants(r, c) {
-        const p = sampleDisk(r, 6);
+    giants(r, c, grid) {
+        const p = grid.sample(r, 6);
         c.setHSL(0.6, 0.7, 0.75).multiplyScalar(0.8);
         return [p.x, p.y, p.z];
     },
@@ -148,17 +153,18 @@ const LAYERS = {
 export function* starLayerChunks({ profile = 'desktop', seed = 7, chunk = 4000 } = {}) {
     const random = makeRandom(seed);
     const color = new Color();
+    const grid = new DiskGrid();
     for (const [layer, count] of Object.entries(STAR_LAYER_COUNTS[profile])) {
         const make = LAYERS[layer];
         if (layer === 'disk') {
             // tranches vides pendant le calcul de la grille du disque (étalé sur plusieurs images)
-            for (const _ of diskGridSteps()) yield { layer, offset: 0, positions: new Float32Array(0), colors: new Float32Array(0) };
+            for (const _ of grid.steps()) yield { layer, offset: 0, positions: new Float32Array(0), colors: new Float32Array(0) };
         }
         for (let offset = 0; offset < count; offset += chunk) {
             const n = Math.min(chunk, count - offset);
             const positions = new Float32Array(n * 3), colors = new Float32Array(n * 3);
             for (let i = 0; i < n; i++) {
-                const [a, b, c] = make(random, color);
+                const [a, b, c] = make(random, color, grid);
                 if (layer === 'background') {
                     positions[i * 3] = a; positions[i * 3 + 1] = b; positions[i * 3 + 2] = c;
                 } else {
