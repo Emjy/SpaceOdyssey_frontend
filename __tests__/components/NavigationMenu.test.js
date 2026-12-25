@@ -84,3 +84,43 @@ describe('NavigationMenu', () => {
         delete window.visualViewport;
     });
 });
+
+describe('NavigationMenu sur téléphone', () => {
+    const solar = {
+        selectedMilkyWay: 'Solar System',
+        planets: [{ id: 'terre', englishName: 'Earth', name: 'La Terre' }, { id: 'mars', englishName: 'Mars', name: 'Mars' }],
+        moons: [{ id: 'lune', englishName: 'La Lune' }],
+    };
+    beforeEach(() => {
+        window.matchMedia = () => ({ matches: true, addEventListener: noop, removeEventListener: noop });
+    });
+    afterEach(() => { delete window.matchMedia; });
+    const trigger = () => screen.getByRole('button', { name: /^Changer de lieu/ });
+
+    test('une seule ligne : l’astre choisi, son chemin, et le choix de vue', () => {
+        renderMenu({ ...solar, selectedPlanet: 'terre', modeTabs: <button type="button">Catalogue</button> });
+        expect(screen.getAllByRole('button')).toHaveLength(2);
+        expect(trigger().textContent).toContain('Voie Lactée › Soleil');
+        expect(trigger().textContent).toContain('Terre');
+    });
+
+    test('ouvre le niveau à choisir, change de niveau, et se referme au choix', () => {
+        const focusPlanet = jest.fn();
+        renderMenu({ ...solar, focusPlanet });
+        fireEvent.click(trigger());
+        expect(screen.getByRole('button', { name: 'Planètes' }).getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(screen.getByRole('button', { name: 'Étoiles' }));
+        expect(screen.getByRole('button', { name: /Proche/ })).toBeTruthy();
+        expect(document.activeElement.tagName).not.toBe('INPUT'); // pas de clavier imposé
+        fireEvent.click(screen.getByRole('button', { name: 'Planètes' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Mars' }));
+        expect(focusPlanet).toHaveBeenCalledWith('mars', 'solar');
+        expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    });
+
+    test('dans la Voie lactée : ouvre la liste des étoiles', () => {
+        renderMenu();
+        fireEvent.click(trigger());
+        expect(screen.getByRole('button', { name: 'Étoiles' }).getAttribute('aria-pressed')).toBe('true');
+    });
+});

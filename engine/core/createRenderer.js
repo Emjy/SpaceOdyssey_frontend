@@ -10,10 +10,15 @@ export function createRenderer(container) {
     renderer.setClearColor(0x000000);
     container.appendChild(renderer.domElement);
 
+    let size = '';
     const resize = () => {
         const width = Math.max(1, container.clientWidth);
         const height = Math.max(1, container.clientHeight);
-        renderer.setSize(width, height);
+        // même taille : ne pas revider le canvas (éclair noir)
+        if (size !== `${width}x${height}`) {
+            size = `${width}x${height}`;
+            renderer.setSize(width, height);
+        }
         return { width, height };
     };
     resize();

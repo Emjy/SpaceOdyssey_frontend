@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { DEFAULT_CAM_DIST, MOON_FOCUS_MIN_RADIUS, SUN_RADIUS } from '../config';
 import { getObjectRenderRadius, getDistanceForScreenFraction } from '../scale/screenFraction';
 
@@ -39,25 +38,27 @@ export function applySelectionFocus(engine, prev, next) {
     }
 }
 
-/** Centre la caméra sur une lune, qui occupe alors 20 % de l'écran. */
+/** Vise une lune, qui occupera 20 % de l'écran ; la caméra y glisse (voir SpaceEngine.followSelection). */
 export function focusMoon(engine, moonId) {
     const entry = engine.moons.getMoonEntry(moonId);
     if (!entry) return false;
-    const size = getObjectRenderRadius(entry.mesh);
-    const pos = new THREE.Vector3();
     entry.mesh.updateWorldMatrix(true, false);
-    entry.mesh.getWorldPosition(pos);
-    engine.rig.lookFrom(pos, getDistanceForScreenFraction(size, engine.camera, 0.2));
+    engine.rig.setDistances({ target: getDistanceForScreenFraction(getObjectRenderRadius(entry.mesh), engine.camera, 0.2) });
     return true;
 }
 
-/** Distance minimale : l'objet suivi ne dépasse jamais la moitié de l'écran. */
+const SURFACE_MARGIN = 1.6; // une planète se zoome jusqu'à remplir l'écran, sans jamais entrer dedans
+
+/**
+ * Distance minimale : survol de la surface d'une planète, lune à 85 % de l'écran, astéroïde à 50 %.
+ * Sans sélection, le Soleil ne dépasse pas la moitié de l'écran ; plus la cible s'en éloigne, plus on peut approcher.
+ */
 export function getMinDistance(engine) {
     const { camera } = engine;
     const { planet, moon, asteroid } = engine.view.selection;
     if (moon) {
         const size = getObjectRenderRadius(engine.moons.getMoonEntry(moon)?.mesh);
-        if (Number.isFinite(size) && size > 0) return getDistanceForScreenFraction(Math.max(size, MOON_FOCUS_MIN_RADIUS), camera, 0.5);
+        if (Number.isFinite(size) && size > 0) return getDistanceForScreenFraction(Math.max(size, MOON_FOCUS_MIN_RADIUS), camera, 0.85);
     }
     if (asteroid) {
         const size = engine.solar.asteroids.find((a) => a.mesh.userData.name === asteroid)?.mesh.geometry.parameters.radius;
@@ -66,7 +67,7 @@ export function getMinDistance(engine) {
     const entry = engine.findPlanetEntry(planet);
     if (entry) {
         const size = getObjectRenderRadius(entry.mesh);
-        if (Number.isFinite(size) && size > 0) return getDistanceForScreenFraction(size, camera, 0.5);
+        if (Number.isFinite(size) && size > 0) return size * SURFACE_MARGIN;
     }
-    return getDistanceForScreenFraction(SUN_RADIUS, camera, 0.5);
+    return Math.max(1, getDistanceForScreenFraction(SUN_RADIUS, camera, 0.5) - 3 * engine.controls.target.length());
 }

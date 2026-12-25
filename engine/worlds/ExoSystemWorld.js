@@ -106,8 +106,9 @@ export class ExoSystemWorld {
         applyExoTexture(mesh, cfg, index);
     }
 
-    update({ now, deltaFrames, damp }) {
-        this.applyNextTexture();
+    /** `textures: false` pendant un vol : générer une texture prend ≈ 50 ms et ferait saccader. */
+    update({ now, deltaFrames, damp }, { textures = true } = {}) {
+        if (textures) this.applyNextTexture();
         this.star.rotation.y += 0.0016 * deltaFrames;
         this.star.material.uniforms.uTime.value = now;
         this.planets.forEach((p) => {

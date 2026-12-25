@@ -10,6 +10,7 @@ export default function InfinityLoader({ size = 56, color = '#7ee7ff', className
             viewBox="-34 -20 68 40"
             width={size}
             height={size * 0.58}
+            role="img"
             aria-label="Chargement"
         >
             <path

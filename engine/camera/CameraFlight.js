@@ -1,10 +1,14 @@
 import { Vector3, Quaternion } from 'three';
+import { zoomPath } from './zoomPath';
 
-const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2);
+const easeInOut = (t) => t * t * (3 - 2 * t); // départ et arrivée doux, milieu sans à-coup
+const MS_PER_UNIT = 560;
+const MIN_MS = 1200;
+const MAX_MS = 6500;
 
 /**
  * Vol de caméra entre deux vues très éloignées en échelle (de 150 000 al à quelques al) :
- * cible en ligne droite, distance caméra–cible interpolée en logarithme, direction de vue en slerp.
+ * trajet à vitesse perçue constante (zoomPath), direction de vue en slerp.
  */
 export class CameraFlight {
     constructor() {
@@ -34,8 +38,8 @@ export class CameraFlight {
         to.dist = Math.max(1e-6, to.dir.length());
         to.dir.normalize();
         this.rotation.setFromUnitVectors(from.dir, to.dir);
-        const ratio = Math.abs(Math.log10(to.dist / from.dist));
-        this.durationMs = durationMs ?? Math.min(4500, Math.max(1200, 1200 + 700 * ratio));
+        this.path = zoomPath(from.dist, to.dist, from.target.distanceTo(to.target));
+        this.durationMs = durationMs ?? Math.min(MAX_MS, Math.max(MIN_MS, MS_PER_UNIT * this.path.length));
         this.startTime = now;
         this.running = true;
     }
@@ -52,11 +56,12 @@ export class CameraFlight {
             return out;
         }
         const t = easeInOut(progress);
-        out.target.lerpVectors(from.target, to.target, t);
-        const dist = Math.exp(Math.log(from.dist) + (Math.log(to.dist) - Math.log(from.dist)) * t);
+        const { fraction, distance } = this.path.at(t);
+        // compté depuis l'arrivée : précis au centième d'al près d'une étoile lointaine
+        out.target.copy(to.target).addScaledVector(tmp.dir.subVectors(from.target, to.target), 1 - fraction);
         tmp.q.identity().slerp(this.rotation, t);
         tmp.dir.copy(from.dir).applyQuaternion(tmp.q);
-        out.position.copy(out.target).addScaledVector(tmp.dir, dist);
+        out.position.copy(out.target).addScaledVector(tmp.dir, distance);
         out.done = false;
         return out;
     }

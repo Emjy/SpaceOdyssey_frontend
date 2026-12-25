@@ -141,12 +141,18 @@ describe('NeighborhoodWorld', () => {
         expect([...world.labelSprites.values()].every((sp) => !before.includes(sp))).toBe(true);
     });
 
-    test('pick renvoie l’entrée de l’index touché', () => {
-        const { world } = makeWorld();
+    test('pickAt prend l’étoile sous le curseur en px, quelle que soit la distance', () => {
+        const { world, camera } = makeWorld();
         world.setData({ stars: STARS });
-        const [points] = world.getInteractiveObjects();
-        expect(world.pick({ object: points, index: 1 })).toBe(world.getStar('hyg:1'));
-        expect(world.pick({ object: new THREE.Object3D(), index: 1 })).toBeNull();
+        const star = world.getStar('hyg:1');
+        const viewport = { width: 800, height: 600 };
+        for (const distance of [0.5, 3, 300]) {
+            camera.position.copy(star.position).add(new THREE.Vector3(0, 0, distance));
+            camera.lookAt(star.position);
+            camera.updateMatrixWorld();
+            expect(world.pickAt(camera, { x: 400, y: 300 }, viewport).entry).toBe(star);
+            if (distance < 1) expect(world.pickAt(camera, { x: 400, y: 340 }, viewport)).toBeNull();
+        }
     });
 
     test('dispose libère géométrie et matériau', () => {

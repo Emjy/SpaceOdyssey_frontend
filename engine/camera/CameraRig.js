@@ -1,16 +1,20 @@
 import * as THREE from 'three';
-import { DEFAULT_CAM_DIST, SOLAR_SYSTEM_DEFAULT_POSITION, SOLAR_SYSTEM_INTRO_POSITION } from '../config';
+import { DEFAULT_CAM_DIST, SOLAR_SYSTEM_DEFAULT_POSITION } from '../config';
 import { getObjectRenderRadius, getDistanceForScreenFraction } from '../scale/screenFraction';
 
 export const MAX_DIST_SOLAR = 180;
-const ZOOM_STEP = 0.045;
+export const ZOOM_STEP = 0.035;
+// Approche automatique (sélection) : au plus un facteur e^1,5 par seconde, pour garder le fil du mouvement.
+const MAX_APPROACH_PER_S = 1.5;
+
 
 // Voie lactée (1 unité = 1 al) : de 0,5 al d'une étoile à la galaxie entière.
 export const MIN_DIST_MILKYWAY = 0.5;
-export const MAX_DIST_MILKYWAY = 150000;
-export const ZOOM_STEP_MILKYWAY = 0.12;
+export const MAX_DIST_MILKYWAY = 115000; // à peine plus que la vue d'ensemble : la galaxie remplit toujours l'écran
+export const ZOOM_STEP_MILKYWAY = 0.07;
 const GALACTIC_CENTER = new THREE.Vector3(26000, 0, 0);
 
+const NORTH = new THREE.Vector3(0, 1, 0);
 const FIT_ASPECT = 1.6;
 const MILKYWAY_PRESETS = {
     'milkyway-overview': { target: GALACTIC_CENTER, offset: [0, 90000, 52000], relative: true, fitWidth: true },
@@ -88,9 +92,8 @@ export class CameraRig {
      * Vues prédéfinies.
      * - 'solar-default' : vue d'ensemble du système (up inchangé, comme l'original) ;
      * - 'top' / 'side' : vues du dessus et de face ;
-     * - 'reset' : vue orbitale au-dessus de la cible actuelle (`{ galaxy: true }` → vue d'ensemble) ;
-     * - 'milkyway-*' : vues de la Voie lactée (MILKYWAY_PRESETS) ; 'external-galaxy' : image d'une galaxie externe ;
-     * - 'intro' : point de départ de l'arrivée dans un système.
+     * - 'reset' : vue orbitale au-dessus de la cible actuelle ;
+     * - 'milkyway-*' : vues de la Voie lactée (MILKYWAY_PRESETS) ; 'external-galaxy' : image d'une galaxie externe.
      */
     /** Position et cible d'une vue de la Voie lactée, sans bouger la caméra (pour les vols). */
     presetTarget(name) {
@@ -108,7 +111,19 @@ export class CameraRig {
         return Math.max(1, FIT_ASPECT / this.camera.aspect);
     }
 
-    preset(name, { galaxy = false } = {}) {
+    /** Recul des vues d'un système en portrait, sans atteindre la sortie du système. */
+    systemFit(distance) {
+        return Math.min(Math.max(1, (1.3 / this.camera.aspect) ** 1.2), MAX_DIST_SOLAR * 0.9 / distance);
+    }
+
+    /** Vue d'arrivée dans un système. */
+    systemView() {
+        const { x, y, z } = SOLAR_SYSTEM_DEFAULT_POSITION;
+        const view = new THREE.Vector3(x, y, z);
+        return view.multiplyScalar(this.systemFit(view.length()));
+    }
+
+    preset(name) {
         const { camera, controls } = this;
         if (MILKYWAY_PRESETS[name]) {
             const { position, target } = this.presetTarget(name);
@@ -116,30 +131,26 @@ export class CameraRig {
             camera.up.set(0, 1, 0);
             camera.position.copy(position);
             camera.lookAt(controls.target);
-            this.applyMilkyWayControls();
+            controls.enabled = true;
             this.holdDistance();
             this.updateClipPlanes();
             controls.update();
             return;
         }
-        const d = SOLAR_SYSTEM_DEFAULT_POSITION;
         switch (name) {
         case 'top':
             controls.target.set(0, 0, 0);
-            camera.up.set(0, 0, -1);
-            camera.position.set(0, 110, 0);
+            camera.up.set(0, 1, 0);
+            camera.position.set(0, 110, 0.12).multiplyScalar(this.systemFit(110)); // à la verticale à un cheveu près : le haut reste défini
             break;
         case 'side':
             controls.target.set(0, 0, 0);
             camera.up.set(0, 1, 0);
-            camera.position.set(0, 4, 90);
+            camera.position.set(0, 4, 90).multiplyScalar(this.systemFit(90));
             break;
         case 'reset':
             camera.up.set(0, 1, 0);
-            if (galaxy) {
-                controls.target.set(0, 0, 0);
-                camera.position.set(d.x, d.y, d.z);
-            } else {
+            {
                 const dist = Math.max(this.distance(), 15);
                 const t = controls.target;
                 camera.position.set(t.x, t.y + dist * 0.555, t.z + dist * 0.832);
@@ -150,20 +161,14 @@ export class CameraRig {
             camera.position.set(0, 220, 0);
             controls.target.set(0, 0, 0);
             break;
-        case 'intro': {
-            const p = SOLAR_SYSTEM_INTRO_POSITION;
-            controls.target.set(0, 0, 0);
-            camera.position.set(p.x, p.y, p.z);
-            break;
-        }
         case 'solar-default':
         default:
             controls.target.set(0, 0, 0);
-            camera.position.set(d.x, d.y, d.z);
+            camera.position.copy(this.systemView());
             break;
         }
         camera.lookAt(controls.target);
-        controls.enabled = !['external-galaxy', 'intro'].includes(name);
+        controls.enabled = name !== 'external-galaxy';
         this.holdDistance();
         controls.update();
     }
@@ -177,10 +182,12 @@ export class CameraRig {
         const { anchor, offset, forward, plane, ndc } = this.tmp;
         const dist = this.distance();
         const milkyway = mode === 'milkyway';
-        const newDist = dist + dist * (milkyway ? ZOOM_STEP_MILKYWAY : ZOOM_STEP) * sign;
         const min = milkyway ? MIN_DIST_MILKYWAY : minDist;
         const max = milkyway ? MAX_DIST_MILKYWAY * this.fitFactor() : MAX_DIST_SOLAR; // portrait : la vue d'ensemble recule
-        if (newDist < min || newDist > max) return false;
+        // au bord, on s'arrête exactement sur la borne au lieu de rester un cran avant
+        const wanted = dist + dist * (milkyway ? ZOOM_STEP_MILKYWAY : ZOOM_STEP) * sign;
+        const newDist = sign > 0 ? Math.max(dist, Math.min(wanted, max)) : Math.min(dist, Math.max(wanted, min));
+        if (Math.abs(newDist - dist) < dist * 1e-6) return false;
 
         if (anchorPoint) {
             // ancré sur l'étoile survolée : la cible glisse vers elle
@@ -203,28 +210,32 @@ export class CameraRig {
         return true;
     }
 
-    /** Gestes de la Voie lactée : glisser = se déplacer, clic droit = tourner, molette gérée par zoomAt. */
-    applyMilkyWayControls() {
-        Object.assign(this.controls, {
-            enabled: true,
-            enableZoom: false,
-            enablePan: true,
-            enableRotate: true,
-            screenSpacePanning: true,
-            mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE },
-            touches: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE },
-        });
+    /**
+     * Ramène `point` vers le centre de l'écran, d'une fraction du chemin restant. La caméra ne se décale que
+     * de côté : en profondeur, seule la cible bouge, sinon la caméra pourrait traverser l'astre.
+     */
+    recenter(point, fraction) {
+        if (!(fraction > 0)) return;
+        const { camera, controls } = this;
+        const { offset, forward } = this.tmp;
+        forward.subVectors(controls.target, camera.position).normalize();
+        offset.subVectors(point, controls.target);
+        const depth = offset.dot(forward);
+        offset.addScaledVector(forward, -depth).multiplyScalar(fraction);
+        controls.target.add(offset);
+        camera.position.add(offset);
+        const distance = this.distance();
+        if (distance + depth > 0) controls.target.addScaledVector(forward, depth * fraction); // point devant la caméra
+        this.holdDistance();
     }
 
-    /** Gestes d'un système : glisser = tourner autour de la cible, pas de déplacement. */
-    applySystemControls() {
-        Object.assign(this.controls, {
-            enablePan: false,
-            mouseButtons: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN },
-            touches: { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN },
-        });
-        this.resetClipPlanes();
+    /** Ramène peu à peu le haut de l'image vers le nord. */
+    straighten() {
+        const { up } = this.camera;
+        if (up.y > 0.9999) { up.set(0, 1, 0); return; }
+        up.lerp(NORTH, 0.12).normalize();
     }
+
 
     /** Plans de coupe des systèmes (unités de scène des systèmes). */
     resetClipPlanes() {
@@ -249,18 +260,18 @@ export class CameraRig {
 
     /**
      * Rejoint la distance visée sans passer sous `minDist`.
-     * `instant` (suivi d'une lune) corrige d'un coup ; `free` resynchronise la distance visée.
+     * `instant` (suivi d'une lune) corrige d'un coup ; `free` (rien de sélectionné) garde la distance actuelle :
+     * la borne arrête le zoom, elle ne repousse jamais la caméra.
      */
-    update({ damp }, { minDist, instant = false, free = false }) {
+    update({ damp, deltaMs = 1000 / 60 }, { minDist, instant = false, free = false }) {
         const { camera, controls } = this;
         const dir = this.tmp.dir.subVectors(camera.position, controls.target);
         const current = dir.length();
-        const desired = Math.max(this.targetDist, minDist);
+        const desired = Math.max(this.targetDist, free ? Math.min(minDist, current) : minDist);
         const rate = instant ? 1.0 : damp(0.06);
-        if (current < minDist - 0.001) {
-            camera.position.copy(controls.target).add(dir.normalize().multiplyScalar(minDist));
-        } else if (Math.abs(current - desired) > 0.001) {
-            const next = THREE.MathUtils.lerp(current, desired, rate);
+        if (Math.abs(current - desired) > 0.001) {
+            const limit = instant ? Infinity : Math.exp(MAX_APPROACH_PER_S * deltaMs / 1000);
+            const next = THREE.MathUtils.clamp(THREE.MathUtils.lerp(current, desired, rate), current / limit, current * limit);
             camera.position.copy(controls.target).add(dir.normalize().multiplyScalar(next));
         }
         if (free) this.targetDist = current;

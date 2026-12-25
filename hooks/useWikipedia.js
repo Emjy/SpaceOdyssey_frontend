@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 
 const cache = new Map();
 
@@ -24,36 +24,24 @@ async function fetchSummary(title, lang, signal) {
     };
 }
 
-export default function useWikipedia(frName, enName) {
+/** @param {[('fr'|'en'), string][]} titles pages à essayer dans l'ordre (référence stable) */
+export default function useWikipedia(titles) {
     const [result, setResult] = useState(null);
     const [loading, setLoading] = useState(false);
-    const abortRef = useRef(null);
 
     useEffect(() => {
-        const fr = frName?.trim() || null;
-        const en = enName?.trim() || null;
-        const frFirst = fr ?? en; // toujours tenter FR d'abord, même avec le nom anglais
-        if (!frFirst && !en) { setResult(null); setLoading(false); return; }
+        if (!titles.length) { setResult(null); setLoading(false); return undefined; }
 
-        const key = `${fr ?? ''}|${en ?? ''}`;
-        if (cache.has(key)) { setResult(cache.get(key)); setLoading(false); return; }
+        const key = titles.map((t) => t.join(':')).join('|');
+        if (cache.has(key)) { setResult(cache.get(key)); setLoading(false); return undefined; }
 
-        if (abortRef.current) abortRef.current.abort();
         const controller = new AbortController();
-        abortRef.current = controller;
-
         setLoading(true);
         setResult(null);
 
         (async () => {
             try {
-                // Essai FR d'abord (même avec nom anglais), puis EN si FR échoue
-                const attempts = [
-                    frFirst ? ['fr', frFirst] : null,
-                    en && en !== frFirst ? ['en', en] : null,
-                ].filter(Boolean);
-
-                for (const [lang, title] of attempts) {
+                for (const [lang, title] of titles) {
                     const res = await fetchSummary(title, lang, controller.signal);
                     if (res) {
                         cache.set(key, res);
@@ -70,7 +58,7 @@ export default function useWikipedia(frName, enName) {
         })();
 
         return () => controller.abort();
-    }, [frName, enName]);
+    }, [titles]);
 
     return { result, loading };
 }

@@ -2,15 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import styles from '../../styles/CatalogView.module.css';
-import { getMoonStubsFromPlanet, fetchBody } from '../../lib/solarApi';
+import { getMoonStubsFromPlanet, fetchMoons } from '../../lib/solarApi';
+import { displayName } from '../../lib/bodyNames';
 import { GALAXIES, isGalaxyOverviewSelection } from '../../data/galaxies';
 import { SOLAR_COLORS, VISUAL_TYPE_LABELS, getBodyVisual } from './visuals';
 import { safeSize, formatGalaxyAngularSize, formatGalaxyStarCount, formatGalaxySizeKly, formatGalaxyDistance, getPlanetRelativeScale, getMoonRelativeScale, getFocusDiameter } from './scale';
+import CatalogHeader from './CatalogHeader';
 import CarouselRow from './CarouselRow';
 import BodyVisual from './BodyVisual';
 import GalaxyVisual from './GalaxyVisual';
 import StarsLevel from './StarsLevel';
 import useViewportSize from '../../hooks/useViewportSize';
+
+const PLANET_SORTS = [['distance', 'Distance'], ['size', 'Taille'], ['mass', 'Masse']];
 
 // ── Composant principal ───────────────────────────────────────────────────
 
@@ -31,7 +35,7 @@ export default function CatalogView({
     focusMoon,
 }) {
     const overlayRef = useRef(null);
-    const skipMilkyWaySyncRef = useRef(false);
+    const skipMilkyWaySyncRef = useRef(null); // étoile ouverte depuis le carrousel : déjà à jour
     const skipPlanetSyncRef   = useRef(null);
     const skipGalaxyFallbackRef = useRef(false);
     const skipMoonsLevelRevertRef = useRef(false);
@@ -92,7 +96,9 @@ export default function CatalogView({
 
     useEffect(() => {
         if (!selectedMilkyWay) return;
-        if (skipMilkyWaySyncRef.current) { skipMilkyWaySyncRef.current = false; return; }
+        const opened = skipMilkyWaySyncRef.current;
+        skipMilkyWaySyncRef.current = null;
+        if (opened && opened === selectedMilkyWay) return;
         if (String(selectedMilkyWay).startsWith('galaxy:')) {
             setActiveSystemId(null);
             setActivePlanetName(null);
@@ -184,6 +190,7 @@ export default function CatalogView({
                 name: 'Soleil',
                 planets: solarPlanets.map(p => ({
                     name: p.englishName,
+                    label: displayName(p), // `name` reste la clé du carrousel
                     id: p.id,
                     color: SOLAR_COLORS[p.id] ?? SOLAR_COLORS[p.englishName?.toLowerCase()] ?? '#888',
                     size: p.meanRadius ? p.meanRadius / 6371 : 1,
@@ -219,6 +226,11 @@ export default function CatalogView({
     ], [allExtraSystems, solarPlanets]);
 
 
+    const activePlanet = useMemo(
+        () => solarPlanets.find((planet) => (planet.englishName ?? planet.id) === activePlanetName) ?? null,
+        [solarPlanets, activePlanetName]
+    );
+
     const visibleMoons = useMemo(() => {
         if (activeSystemId !== 'solar' || !activePlanetName) return [];
         return solarMoonMap[activePlanetName] ?? [];
@@ -234,29 +246,21 @@ export default function CatalogView({
     useEffect(() => {
         if (level !== 'moons' || visibleMoons.length === 0) return;
         let cancelled = false;
-        const missingIds = visibleMoons
-            .map((moon) => moon.id)
-            .filter((id) => id && !moonDetails[id]);
-        if (missingIds.length === 0) return;
+        if (visibleMoons.every((moon) => moonDetails[moon.id])) return;
 
-        Promise.allSettled(missingIds.map((id) => fetchBody(id)))
-            .then((results) => {
-                if (cancelled) return;
-                setMoonDetails((current) => {
-                    const next = { ...current };
-                    results.forEach((result, index) => {
-                        if (result.status === 'fulfilled' && result.value) {
-                            next[missingIds[index]] = result.value;
-                        }
-                    });
-                    return next;
-                });
-            });
+        fetchMoons(activePlanet?.id)
+            .then((bodies) => {
+                // une lune absente de la réponse ne doit pas relancer l'effet en boucle
+                const news = bodies.filter((body) => !moonDetails[body.id]);
+                if (cancelled || !news.length) return;
+                setMoonDetails((current) => ({ ...current, ...Object.fromEntries(news.map((body) => [body.id, body])) }));
+            })
+            .catch(() => {}); // les noms restent affichés, sans détails
 
         return () => {
             cancelled = true;
         };
-    }, [level, visibleMoons, moonDetails]);
+    }, [level, visibleMoons, moonDetails, activePlanet]);
 
     const activePlanetCarouselKey = useMemo(() => {
         const match = sortedPlanets.find((planet) => (
@@ -293,7 +297,7 @@ export default function CatalogView({
     }
 
     function goStar(sys) {
-        skipMilkyWaySyncRef.current = true;
+        skipMilkyWaySyncRef.current = sys.id === 'solar' ? 'Solar System' : sys.milkyWayKey;
         setActiveSystemId(sys.id);
         setLevel('planets');
         if (sys.id === 'solar') focusOnSolarSystem?.();
@@ -431,26 +435,17 @@ export default function CatalogView({
             {/* ── Planètes ── */}
             {level === 'planets' && activeSystem && (
                 <>
-                    <div className={styles.sectionHeader}>
-                        <span className={styles.sectionTitle}>Planètes de {activeSystem.name}</span>
-                        <span className={styles.count}>{sortedPlanets.length}</span>
-                        <div className={styles.sortControls}>
-                            {[['distance', 'Distance'], ['size', 'Taille'], ['mass', 'Masse']].map(([key, label]) => (
-                                <button
-                                    key={key}
-                                    className={`${styles.sortBtn} ${sort === key ? styles.sortBtnActive : ''}`}
-                                    onClick={() => {
-                                        if (sort === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
-                                        else { setSort(key); setSortDir('asc'); }
-                                    }}
-                                    type="button"
-                                    aria-label={`Trier par ${label}`}
-                                >
-                                    {label}{sort === key ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                    <CatalogHeader
+                        title={activeSystem.id === 'solar' ? 'Planètes du Soleil' : `Planètes de ${activeSystem.name}`}
+                        count={sortedPlanets.length}
+                        sorts={PLANET_SORTS}
+                        sort={sort}
+                        sortDir={sortDir}
+                        onSort={(key) => {
+                            if (sort === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+                            else { setSort(key); setSortDir('asc'); }
+                        }}
+                    />
                     <CarouselRow
                         items={sortedPlanets}
                         getKey={(planet) => planet.name ?? planet.englishName ?? planet.id}
@@ -476,7 +471,7 @@ export default function CatalogView({
                         }}
                         renderItem={(planet, { isCentered, renderedSize }) => {
                             const name = planet.name ?? planet.englishName ?? planet.id;
-                            const tempC = planet.avgTemp != null ? `${(planet.avgTemp - 273.15).toFixed(0)} °C` : null;
+                            const tempC = planet.avgTemp > 0 ? `${(planet.avgTemp - 273.15).toFixed(0)} °C` : null;
                             const typeLabel = VISUAL_TYPE_LABELS[planet.visualType] ?? VISUAL_TYPE_LABELS[planet.bodyType] ?? 'Planète';
                             const sizeRatio = planet.size ?? (planet.meanRadius ? planet.meanRadius / 6371 : 0);
                             const massLabel = planet.massEarth > 0 ? `${planet.massEarth.toFixed(2)}× la masse de la Terre` : null;
@@ -491,7 +486,7 @@ export default function CatalogView({
                                         <BodyVisual body={planet} kind="planet" size={renderedSize} />
                                     </div>
                                     <div className={styles.carouselCaption}>
-                                        <div className={styles.carouselTitle}>{name}</div>
+                                        <div className={styles.carouselTitle}>{planet.label ?? name}</div>
                                         <div className={`${styles.carouselInfo} ${isCentered ? styles.carouselInfoVisible : ''}`}>
                                             <div className={styles.carouselMeta}>{typeLabel}</div>
                                             {sizeRatio > 0 && (
@@ -523,7 +518,7 @@ export default function CatalogView({
             {level === 'moons' && (
                 <>
                     <div className={styles.sectionHeader}>
-                        <span className={styles.sectionTitle}>Lunes de {activePlanetName}</span>
+                        <span className={styles.sectionTitle}>Lunes de {displayName(activePlanet) || activePlanetName}</span>
                         <span className={styles.count}>{visibleMoonsDetailed.length}</span>
                     </div>
                     {visibleMoonsDetailed.length === 0 ? (
@@ -547,7 +542,7 @@ export default function CatalogView({
                                 return safeSize(moonFocus * relativeScale * falloff, moonFocus);
                             }}
                             renderItem={(moon, { isCentered, renderedSize }) => {
-                                const mName = moon.englishName ?? moon.name ?? moon.id;
+                                const mName = displayName(moon);
                                 const sizeRatio = moon.meanRadius ? (moon.meanRadius / 6371).toFixed(3) : null;
                                 return (
                                     <>

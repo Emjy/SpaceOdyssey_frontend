@@ -16,6 +16,7 @@ jest.mock('../../engine/SpaceEngine', () => ({
             topView: jest.fn(),
             sideView: jest.fn(),
             focusStar: jest.fn(),
+            zoomBy: jest.fn(),
             travelTo: jest.fn(() => true),
             flyToView: jest.fn(() => true),
             choosePick: jest.fn(() => true),
@@ -34,7 +35,7 @@ jest.mock('../../hooks/useNeighborhoodData', () => ({
     default: jest.fn(() => mockNeighborhood),
 }));
 jest.mock('../../lib/solarApi', () => ({
-    fetchBody: jest.fn(() => Promise.resolve(null)),
+    fetchMoons: jest.fn(() => Promise.resolve([])),
     getMoonStubsFromPlanet: jest.fn(() => []),
 }));
 
@@ -120,16 +121,14 @@ describe('SpaceScene', () => {
         expect(container.textContent).toContain('8,6 al du Soleil');
     });
 
-    test('overlay et infobulle passent par le DOM, sans re-render', () => {
+    test('l’infobulle passe par le DOM, sans re-render', () => {
         const { container } = render(<SpaceScene {...baseProps} />);
         const engine = instances.at(-1);
-        act(() => engine.listeners.overlay(0.5));
         act(() => engine.listeners.tooltip({ text: 'MARS', x: 10, y: 20 }));
         expect(container.textContent).toContain('MARS');
         const tooltip = container.querySelector('[data-role="tooltip"]');
         expect(tooltip.style.opacity).toBe('1');
         expect(tooltip.style.left).toBe('10px');
-        expect(container.querySelector('[data-role="overlay"]').style.opacity).toBe('0.5');
         act(() => engine.listeners.tooltip(null));
         expect(tooltip.style.opacity).toBe('0');
     });

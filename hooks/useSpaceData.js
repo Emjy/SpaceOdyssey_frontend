@@ -15,9 +15,8 @@ async function fetchGalaxies() {
     return res.json();
 }
 
-// Chargement progressif : l'app s'affiche dès que le système solaire est prêt
-// (planètes + astéroïdes). Exoplanètes et galaxies arrivent ensuite en arrière-plan
-// et enrichissent les menus et la galaxie sans bloquer le premier affichage.
+// Chargement progressif : rien n'est bloquant. La Voie lactée s'affiche tout de suite (elle ne dépend
+// d'aucune API) ; système solaire, exoplanètes et galaxies enrichissent la scène et les menus à leur arrivée.
 export default function useSpaceData() {
     const [planets, setPlanets] = useState([]);
     const [asteroids, setAsteroids] = useState([]);
@@ -32,11 +31,14 @@ export default function useSpaceData() {
         const ifActive = (fn) => (value) => { if (!cancelled) fn(value); };
 
         Promise.allSettled([
-            fetchPlanets().then(ifActive(setPlanets)),
-            fetchAsteroids().then(ifActive((data) => setAsteroids(Array.isArray(data) ? data : []))),
+            fetchPlanets(), fetchAsteroids(),
         ]).then((results) => {
             results.forEach((r) => { if (r.status === 'rejected') console.error(r.reason); });
-            if (!cancelled) setLoadingSolar(false);
+            if (cancelled) return;
+            const [planetList, asteroidList] = results.map((r) => (Array.isArray(r.value) ? r.value : []));
+            setPlanets(planetList);
+            setAsteroids(asteroidList);
+            setLoadingSolar(false);
         });
 
         fetchExoplanetSystems()

@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import styles from '../styles/Informations.module.css';
+import { displayName, wikipediaTitles } from '../lib/bodyNames';
 import useWikipedia from '../hooks/useWikipedia';
 import useNasaMedia from '../hooks/useNasaMedia';
 import InfinityLoader from './InfinityLoader';
@@ -13,13 +14,21 @@ function fmt(n, digits = 2) {
     return n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 }
 
+const SUPERSCRIPT = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+/** « 1,06 × 10¹⁶ kg » */
+function fmtScientific(value, unit) {
+    const [mantissa, exponent] = value.toExponential(2).split('e');
+    return `${fmt(Number(mantissa))} × 10${[...String(Number(exponent))].map((c) => SUPERSCRIPT[c]).join('')} ${unit}`;
+}
+
 function fmtMass(v) {
     const kg = v.massValue * Math.pow(10, v.massExponent);
     const isStar = v.massExponent >= 29;
     const ref = isStar ? SUN.massKg : EARTH.massKg;
     const refName = isStar ? 'fois la masse du Soleil' : 'fois la masse de la Terre';
     const ratio = kg / ref;
-    if (ratio < 0.001) return `${fmt(ratio * 1000, 2)}‰ de la masse de la Terre`;
+    if (ratio < 0.0001) return fmtScientific(kg, 'kg'); // petites lunes : « 0 ‰ » ne dirait rien
+    if (ratio < 0.001) return `${fmt(ratio * 1000, 2)} ‰ de la masse de la Terre`;
     if (ratio < 1000) return `${fmt(ratio, 2)} ${refName}`;
     return `${fmt(ratio, 0)} ${refName}`;
 }
@@ -29,7 +38,7 @@ function fmtRadius(v, bodyType) {
     const ref = isStar ? SUN.radiusKm : EARTH.radiusKm;
     const refName = isStar ? 'fois le rayon du Soleil' : 'fois la taille de la Terre';
     const ratio = v / ref;
-    const ratioStr = ratio < 0.01 ? `${fmt(ratio * 1000, 1)}‰` : fmt(ratio, 2);
+    const ratioStr = ratio < 0.01 ? `${fmt(ratio * 1000, 1)} ‰` : fmt(ratio, 2);
     return `${v.toLocaleString('fr-FR')} km  (${ratioStr} ${refName})`;
 }
 
@@ -74,35 +83,30 @@ function fmtAngularSize(majorDeg, minorDeg) {
 
 const BODY_TYPE_FR = {
     'Star': 'Étoile', 'Exoplanet': 'Exoplanète', 'Planet': 'Planète',
-    'Moon': 'Lune', 'Asteroid': 'Astéroïde', 'Black Hole': 'Trou noir', 'Galaxy': 'Galaxie',
-};
-
-// Noms français connus pour les objets spéciaux
-const FR_NAMES = {
-    milkyWay: 'Voie Lactée',
-    andromeda: "Galaxie d'Andromède",
-    soleil: 'Soleil',
-    sagittariusA: 'Sagittarius A*',
+    'Dwarf Planet': 'Planète naine', 'Moon': 'Lune', 'Asteroid': 'Astéroïde', 'Black Hole': 'Trou noir', 'Galaxy': 'Galaxie',
 };
 
 function buildRows(infos) {
     const rows = [];
-    const add = (label, value) => { if (value != null) rows.push({ label, value }); };
+    // un libellé = une ligne (il sert de clé React : un doublon laisserait des lignes fantômes)
+    const add = (label, value) => {
+        if (value != null && !rows.some((row) => row.label === label)) rows.push({ label, value });
+    };
 
-    if (infos.avgTemp != null) {
+    if (infos.avgTemp > 0) {
         const c = (infos.avgTemp - 273.15).toFixed(0);
         add('Température', `${c} °C`);
     }
     if (infos.meanRadius)    add('Rayon', fmtRadius(infos.meanRadius, infos.bodyType));
     if (infos.mass?.massValue) add('Masse', fmtMass(infos.mass));
-    if (infos.gravity)       add('Gravité', `${infos.gravity} m/s²  (${fmt(infos.gravity / 9.807, 2)}× Terre)`);
-    if (infos.density)       add('Densité', `${Number(infos.density).toFixed(2)} g/cm³  (eau = 1,00)`);
+    if (infos.gravity)       add('Gravité', `${fmt(infos.gravity)} m/s²  (${fmt(infos.gravity / 9.807, 2)}× Terre)`);
+    if (infos.density)       add('Densité', `${fmt(Number(infos.density))} g/cm³  (eau = 1,00)`);
     if (infos.sideralOrbit)  add('Période orb.', fmtOrbit(infos.sideralOrbit));
     if (infos.sideralRotation) {
         const h = infos.sideralRotation;
         add('Rotation', Math.abs(h) >= 48 ? `${fmt(h / 24, 1)} j` : `${fmt(h, 1)} h`);
     }
-    if (infos.numberOfStars)   add('Étoiles', infos.numberOfStars.toLocaleString('fr-FR'));
+    if (infos.numberOfStars && infos.starCount == null) add('Étoiles', infos.numberOfStars.toLocaleString('fr-FR'));
     if (infos.numberOfPlanets) add('Planètes', infos.numberOfPlanets.toLocaleString('fr-FR'));
     if (infos.bodyType === 'Galaxy') {
         if (infos.starCount != null) add('Étoiles', fmtStarCount(infos.starCount));
@@ -121,45 +125,6 @@ function buildRows(infos) {
     if (infos.discoveryDate)   add('Découverte', infos.discoveryDate);
     if (infos.sy_dist)         add('Distance', `${fmt(infos.sy_dist * 3.2616, 0)} années-lumière`);
     return rows;
-}
-
-function getWikiNames(infos) {
-    const englishName = infos.englishName ?? infos.name ?? null;
-    const bodyType = infos.bodyType ?? '';
-
-    if (bodyType === 'Moon' && englishName) {
-        const hostPlanet = infos.aroundPlanet?.planet ?? infos.aroundPlanet?.englishName ?? null;
-        const moonFr = hostPlanet ? `${englishName} (lune)` : `${englishName} (satellite naturel)`;
-        const moonEn = hostPlanet ? `${englishName} (moon)` : `${englishName} (natural satellite)`;
-        return { frName: moonFr, enName: moonEn };
-    }
-
-    if (bodyType === 'Planet' && englishName) {
-        return { frName: FR_NAMES[infos.id] ?? infos.name ?? null, enName: englishName };
-    }
-
-    if (bodyType === 'Galaxy' && englishName) {
-        if (infos.id === 'milkyway') {
-            return { frName: 'Voie Lactée', enName: 'Milky Way' };
-        }
-        if (infos.id === 'andromeda' || englishName === 'Andromeda') {
-            return { frName: "Galaxie d'Andromède", enName: 'Andromeda Galaxy' };
-        }
-        const sourceId = infos.sourceId?.trim() || null;
-        const displayName = infos.name?.trim() || null;
-        const frenchName = displayName?.toLowerCase().startsWith('galaxie ')
-            ? displayName
-            : (FR_NAMES[infos.id] ?? displayName);
-        return {
-            frName: frenchName,
-            enName: sourceId || (englishName.includes('Galaxy') ? englishName : `${englishName} Galaxy`),
-        };
-    }
-
-    const frName = FR_NAMES[infos.id]
-        ?? (infos.name && infos.name !== infos.englishName ? infos.name : null);
-    const enName = englishName;
-    return { frName, enName };
 }
 
 function buildEarthRows(infos) {
@@ -192,8 +157,8 @@ export default function Informations({ infos }) {
     const earthRows = useMemo(() => compareEarth ? buildEarthRows(infos) : [], [compareEarth, infos]);
     const showCompareToggle = !['Galaxy', 'Black Hole'].includes(infos.bodyType);
 
-    const { frName, enName } = useMemo(() => getWikiNames(infos), [infos]);
-    const { result: wiki, loading: wikiLoading } = useWikipedia(frName, enName);
+    const titles = useMemo(() => wikipediaTitles(infos), [infos]);
+    const { result: wiki, loading: wikiLoading } = useWikipedia(titles);
     const { result: nasaMedia, loading: nasaLoading } = useNasaMedia(infos);
     const nasaUrl = useMemo(() => getNasaUrl(infos), [infos]);
     const mediaThumb = infos.bodyType === 'Galaxy'
@@ -204,7 +169,7 @@ export default function Informations({ infos }) {
         <div className={styles.container}>
             <div className={styles.header}>
                 <span className={styles.type}>{bodyTypeFr}</span>
-                <span className={styles.name}>{infos.englishName || infos.name}</span>
+                <span className={styles.name}>{displayName(infos)}</span>
                 {showCompareToggle && (
                     <button
                         type="button"

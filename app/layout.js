@@ -14,7 +14,7 @@ const plexMono = IBM_Plex_Mono({
 
 export const metadata = {
   title: 'SpaceOdyssey',
-  description: 'Explore the solar system',
+  description: 'Explorer la Voie lactée en 3D : étoiles proches, exoplanètes, système solaire et lunes.',
 };
 
 // Pas de zoom de la page (iOS agrandit sinon au toucher d'un champ, et le pincement agrandit l'interface) :
@@ -29,8 +29,9 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="fr">
-      <body className={`${spaceGrotesk.variable} ${plexMono.variable}`}>{children}</body>
+    // sur <html> : `:root` (globals.css) compose ses polices avec ces variables
+    <html lang="fr" className={`${spaceGrotesk.variable} ${plexMono.variable}`}>
+      <body>{children}</body>
     </html>
   );
 }

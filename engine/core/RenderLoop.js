@@ -2,6 +2,7 @@ import { FRAME_TIME_60FPS, INTERACTION_BOOST_MS } from '../config';
 import { now as clockNow } from '../../lib/testMode';
 
 const MAX_DELTA_MS = 100;
+const JITTER_MS = 1.5; // un rAF n'arrive jamais exactement à l'heure
 
 const defaultScheduler = {
     request: (fn) => requestAnimationFrame(fn),
@@ -9,9 +10,9 @@ const defaultScheduler = {
 };
 
 /**
- * Boucle de rendu à FPS adaptatif : 60 FPS pendant une interaction (boost ou isActive()),
+ * Boucle de rendu à FPS adaptatif : fréquence de l'écran pendant une interaction (boost ou isActive()),
  * `idleFps` au repos, rien du tout en pause ou quand l'onglet est caché.
- * onFrame reçoit { now, deltaMs, deltaFrames, damp } ; damp(base) corrige un facteur
+ * onFrame reçoit { now, deltaMs, deltaFrames, interactive, damp } ; damp(base) corrige un facteur
  * d'amortissement « par image à 60 FPS » pour la durée réelle écoulée.
  */
 export class RenderLoop {
@@ -52,10 +53,11 @@ export class RenderLoop {
             return;
         }
         const interactive = now < this.boostUntil || this.isActive();
-        const targetFps = interactive ? 60 : this.idleFps;
-        const targetFrameTime = FRAME_TIME_60FPS * (60 / targetFps);
         const elapsed = now - this.lastRenderTime;
-        if (elapsed < targetFrameTime) return;
+        // En interaction : chaque rafraîchissement de l'écran. Comparer à 16,67 ms exactement sautait une image
+        // sur deux dès que le navigateur en avance une de 0,1 ms (écran à 60 Hz ressenti à 30).
+        const minElapsed = interactive ? 1 : 1000 / this.idleFps - JITTER_MS;
+        if (elapsed < minElapsed) return;
 
         const deltaMs = Math.min(elapsed, MAX_DELTA_MS);
         const deltaFrames = deltaMs / FRAME_TIME_60FPS;
@@ -63,6 +65,7 @@ export class RenderLoop {
         this.onFrame({
             now,
             deltaMs,
+            interactive,
             deltaFrames,
             damp: (base) => 1 - Math.pow(1 - base, deltaFrames),
         });

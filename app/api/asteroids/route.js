@@ -1,18 +1,10 @@
+import { getSolarBodies } from '../../../lib/server/solarBodies';
+
 const ASTEROID_IDS = ['ceres', 'vesta', 'pallas', 'hygie', 'eugenia', 'junon', 'iris', 'hebe', 'eros', 'mathilde', 'kleopatra', 'sylvia'];
-const BASE = 'https://api.le-systeme-solaire.net/rest/bodies';
-const KEY = process.env.SOLAR_API_KEY;
+
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
-    const asteroids = await Promise.all(
-        ASTEROID_IDS.map(id =>
-            fetch(`${BASE}/${id}`, {
-                headers: { Authorization: `Bearer ${KEY}` },
-                next: { revalidate: 3600 },
-            }).then(r => r.json())
-        )
-    );
-
-    return Response.json(asteroids, {
-        headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400' },
-    });
+    const { byId, headers } = await getSolarBodies();
+    return Response.json(ASTEROID_IDS.map((id) => byId.get(id)).filter(Boolean), { headers });
 }

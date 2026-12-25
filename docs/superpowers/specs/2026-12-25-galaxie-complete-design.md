@@ -36,7 +36,7 @@ voisinage solaire n'est plus un niveau séparé : c'est ce qu'on voit de près.
 - **À l'ouverture** : la galaxie simulée, vue de dessus et légèrement inclinée (comme la vue
   « Vue d'ensemble » de l'exemple). On voit la lueur des étoiles non résolues, la poussière sombre
   le long des bras, les régions roses de formation d'étoiles, le bulbe et la barre centrale,
-  Sagittarius A* au centre. Le Soleil est marqué (« Soleil — vous êtes ici »), et les quatre grands
+  Sagittarius A* au centre. Le Soleil est marqué (« Soleil »), et les quatre grands
   bras portent leur nom.
 - **Molette / pincement** : zoom vers le point sous le curseur, sur toute la plage (galaxie entière
   ↔ ~0,5 al). **Glisser (clic gauche, un doigt)** : déplace la vue dans le plan de la galaxie.

@@ -8,6 +8,7 @@ import useNeighborhoodData from '../hooks/useNeighborhoodData';
 import NeighborhoodPanel from './NeighborhoodPanel';
 import ViewToolbar from './ViewToolbar';
 import PickList from './PickList';
+import GestureHint from './GestureHint';
 import { TEXTURE_CREDIT } from '../engine/materials/textureManifest';
 
 const CREDIT_STYLE = {
@@ -15,14 +16,10 @@ const CREDIT_STYLE = {
     position: 'absolute', left: 16, bottom: 'var(--scene-credit-bottom, 10px)', margin: 0, fontSize: '0.7rem',
     color: 'rgba(220, 230, 255, 0.5)', pointerEvents: 'none', zIndex: 2,
 };
-const OVERLAY_STYLE = {
-    position: 'absolute',
-    inset: 0,
-    opacity: 0,
-    pointerEvents: 'none',
-    background: 'radial-gradient(circle at center, rgba(0,0,0,0.02) 0%, rgba(0,0,0,0.22) 38%, rgba(0,0,0,0.96) 100%)',
+const UNAVAILABLE_STYLE = {
+    position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', width: 'min(420px, 80vw)',
+    margin: 0, textAlign: 'center', lineHeight: 1.5, color: 'rgba(236, 244, 255, 0.8)',
 };
-
 const TOOLTIP_STYLE = {
     position: 'absolute',
     left: 0,
@@ -81,6 +78,8 @@ export default function SpaceScene({
     focusPlanet,
     focusAsteroid,
     focusMoon,
+    leaveTo,
+    solarReady = true,
     paused = false,
     focusStarNonce = 0,
     showHZ = true,
@@ -92,15 +91,15 @@ export default function SpaceScene({
     flyToSystemRequest = NO_FLIGHT,
 }) {
     const mountRef = useRef(null);
-    const overlayRef = useRef(null);
     const tooltipRef = useRef(null);
     const tooltipTextRef = useRef(null);
     const engineRef = useRef(null);
+    const [unavailable, setUnavailable] = useState(false);
     const [proximityPlanet, setProximityPlanet] = useState(null);
 
     const callbacksRef = useRef({});
     useLayoutEffect(() => {
-        callbacksRef.current = { focusStarSystem, focusNeighborhood, focusPlanet, focusAsteroid, focusMoon };
+        callbacksRef.current = { focusStarSystem, focusNeighborhood, focusPlanet, focusAsteroid, focusMoon, leaveTo };
     });
     const travelRef = useRef(null);
     const [traveling, setTraveling] = useState(false);
@@ -125,7 +124,15 @@ export default function SpaceScene({
     const moonBodies = useMoonBodies({ hostPlanet: moonsHostPlanet, selectedPlanet, planets, moons });
 
     useEffect(() => {
-        const engine = new SpaceEngine(mountRef.current);
+        let engine;
+        try {
+            engine = new SpaceEngine(mountRef.current);
+        } catch (err) {
+            // sans WebGL, menus, fiches et catalogue restent utilisables
+            console.error('Scène 3D indisponible :', err);
+            setUnavailable(true);
+            return undefined;
+        }
         engineRef.current = engine;
         engine.on('select', ({ type, id, systemId, parentId }) => {
             const cb = callbacksRef.current;
@@ -137,6 +144,7 @@ export default function SpaceScene({
             else if (type === 'asteroid') cb.focusAsteroid?.(id);
             else if (type === 'moon') cb.focusMoon?.(id, parentId);
         });
+        engine.on('leave', ({ to }) => callbacksRef.current.leaveTo?.(to));
         engine.on('proximityPlanet', setProximityPlanet);
         engine.on('neighborhoodEntries', setSearchable);
         engine.on('pickList', setPickList);
@@ -146,9 +154,6 @@ export default function SpaceScene({
                 const fmt = (v) => v.toLocaleString('fr-FR', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
                 travelRef.current.textContent = `Vers ${step.name} · ${fmt(step.traveledLy)} / ${fmt(step.totalLy)} al`;
             }
-        });
-        engine.on('overlay', (opacity) => {
-            if (overlayRef.current) overlayRef.current.style.opacity = `${opacity}`;
         });
         engine.on('tooltip', (tip) => {
             const el = tooltipRef.current;
@@ -166,8 +171,12 @@ export default function SpaceScene({
     }, []);
 
     useEffect(() => {
-        engineRef.current?.setData({ planets, asteroids, starSystems, galaxies });
-    }, [planets, asteroids, starSystems, galaxies]);
+        engineRef.current?.setData({ starSystems, galaxies });
+    }, [starSystems, galaxies]);
+    useEffect(() => {
+        // le système solaire n'est construit qu'une fois, avec toutes ses données
+        if (solarReady) engineRef.current?.setData({ planets, asteroids });
+    }, [solarReady, planets, asteroids]);
 
     const neighborhood = useNeighborhoodData(inMilkyWay);
     useEffect(() => {
@@ -205,13 +214,29 @@ export default function SpaceScene({
         if (nonce > 0 && engineRef.current && !engineRef.current.goToSystem(id)) callbacksRef.current.focusStarSystem?.(id);
     }, [flyToSystemRequest]);
 
+    // zoom au clavier : + et −, au centre de l'écran
+    useEffect(() => {
+        if (paused) return undefined;
+        const onKeyDown = (e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+            if (e.key === '+' || e.key === '=') engineRef.current?.zoomBy(-1);
+            else if (e.key === '-') engineRef.current?.zoomBy(1);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [paused]);
+
     return (
         <div style={{ position: 'absolute', inset: 0, background: '#000' }}>
             <div ref={mountRef} style={{ position: 'absolute', inset: 0, cursor: 'grab' }} />
-            <div ref={overlayRef} data-role="overlay" style={OVERLAY_STYLE} />
             <div ref={tooltipRef} data-role="tooltip" style={TOOLTIP_STYLE}>
                 <span ref={tooltipTextRef} />
             </div>
+            {unavailable && (
+                <p role="alert" style={UNAVAILABLE_STYLE}>
+                    La vue 3D ne peut pas s&apos;afficher : ce navigateur n&apos;a pas accès à WebGL. Le catalogue et les fiches restent disponibles.
+                </p>
+            )}
             {activeSystem === 'solar' && <p style={CREDIT_STYLE}>{TEXTURE_CREDIT}</p>}
             {inMilkyWay && (
                 <>
@@ -223,7 +248,11 @@ export default function SpaceScene({
                         traveling={traveling}
                         travelRef={travelRef}
                     />
-                    <ViewToolbar context="milkyway" onView={(name) => { setArrival(null); engineRef.current?.flyToView(name); }} />
+                    <ViewToolbar context="milkyway" onView={(name) => {
+                        setArrival(null);
+                        if (name === 'sun') engineRef.current?.goToSystem('solar'); // jusqu'au Soleil, d'un seul mouvement
+                        else engineRef.current?.flyToView(name);
+                    }} />
                     <PickList
                         list={pickList}
                         onChoose={(id) => engineRef.current?.choosePick(id)}
@@ -231,6 +260,7 @@ export default function SpaceScene({
                     />
                 </>
             )}
+            {!unavailable && !paused && <GestureHint />}
             {activeSystem != null && (
                 <ViewToolbar context="system" onView={onSystemView} showHZ={showHZ} onToggleHZ={onToggleHZ} />
             )}

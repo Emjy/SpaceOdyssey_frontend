@@ -3,6 +3,8 @@
 import React, { useMemo, useState, memo, useEffect, useRef, useCallback } from 'react';
 import { MdChevronRight, MdKeyboardArrowDown, MdSearch } from 'react-icons/md';
 import styles from '../styles/HomePage.module.css';
+import { displayName } from '../lib/bodyNames';
+import useMediaQuery from '../hooks/useMediaQuery';
 import { GALAXIES, isGalaxyOverviewSelection } from '../data/galaxies';
 
 const formatLy = (ly) => ly.toLocaleString('fr-FR', { maximumFractionDigits: ly < 100 ? 1 : 0 });
@@ -15,13 +17,14 @@ function systemMeta(sys) {
 
 // ─── Dropdown générique avec recherche ───────────────────────────────────────
 
-function Dropdown({ items, onClose, searchThreshold = 8 }) {
+function Dropdown({ items, onClose, searchThreshold = 8, embedded = false }) {
     const [query, setQuery] = useState('');
     const inputRef = useRef(null);
 
     useEffect(() => {
-        if (items.length >= searchThreshold) inputRef.current?.focus();
-    }, [items.length, searchThreshold]);
+        // sur téléphone, le clavier ne s'ouvre qu'à la demande : il cacherait la liste
+        if (!embedded && items.length >= searchThreshold) inputRef.current?.focus();
+    }, [items.length, searchThreshold, embedded]);
 
     const filtered = useMemo(() => {
         if (!query) return items;
@@ -41,7 +44,7 @@ function Dropdown({ items, onClose, searchThreshold = 8 }) {
     }, [filtered]);
 
     return (
-        <div className={styles.navDropdown}>
+        <div className={embedded ? styles.navList : styles.navDropdown}>
             {items.length >= searchThreshold && (
                 <div className={styles.navDropdownSearch}>
                     <MdSearch className={styles.navDropdownSearchIcon} />
@@ -104,6 +107,62 @@ function NavSegment({ caption, label, isOpen, onClick }) {
     );
 }
 
+// ─── Téléphone : une ligne, et un panneau par niveau ─────────────────────────
+
+/** Niveau ouvert d'emblée : celui de l'astre choisi, ou le premier qui reste à choisir. */
+function defaultLevel(segments) {
+    const last = segments.findLastIndex((segment) => segment.chosen);
+    const { id } = segments[last];
+    return id === 'planet' || id === 'moon' ? id : (segments[last + 1] ?? segments[last]).id;
+}
+
+function CompactNav({ segments, openMenu, setOpenMenu, onClose, modeTabs }) {
+    const chosen = segments.filter((segment) => segment.chosen);
+    const current = chosen[chosen.length - 1];
+    const path = chosen.slice(0, -1).map((segment) => segment.label).join(' › ');
+    const open = segments.find((segment) => segment.id === openMenu);
+    return (
+        <>
+            <div className={styles.compactBar}>
+                <button
+                    type="button"
+                    className={styles.compactTrigger}
+                    aria-expanded={!!open}
+                    aria-label={`Changer de lieu, ici : ${chosen.map((segment) => segment.label).join(', ')}`}
+                    onClick={() => setOpenMenu(open ? null : defaultLevel(segments))}
+                >
+                    <span className={styles.compactText}>
+                        <span className={styles.compactPath}>{path || current.caption}</span>
+                        <span className={styles.compactTitle}>{current.label}</span>
+                    </span>
+                    <MdKeyboardArrowDown className={`${styles.navTriggerIcon} ${open ? styles.navTriggerIconOpen : ''}`} aria-hidden />
+                </button>
+                {modeTabs}
+            </div>
+            {open && (
+                <div className={styles.compactSheet}>
+                    {segments.length > 1 && (
+                        <div className={styles.compactLevels} role="group" aria-label="Niveau">
+                            {segments.map((segment) => (
+                                <button
+                                    key={segment.id}
+                                    type="button"
+                                    aria-pressed={segment === open}
+                                    className={`${styles.compactLevel} ${segment === open ? styles.compactLevelActive : ''}`}
+                                    onClick={() => setOpenMenu(segment.id)}
+                                >
+                                    {segment.short}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                    <Dropdown key={open.id} items={open.items} onClose={onClose} embedded />
+                </div>
+            )}
+        </>
+    );
+}
+
 // ─── Composant principal ──────────────────────────────────────────────────────
 
 const NavigationMenu = memo(({
@@ -133,8 +192,9 @@ const NavigationMenu = memo(({
 }) => {
     const [openMenu, setOpenMenu] = useState(null);
     const navRef = useRef(null);
+    const compact = useMediaQuery('(max-width: 980px)');
 
-    // Hauteur occupée en haut de l'écran (fil d'Ariane, plus le choix de vue sur mobile) :
+    // Hauteur occupée en haut de l'écran (fil d'Ariane, ou barre du téléphone) :
     // le catalogue s'en sert pour ne pas passer dessous (variable CSS --top-chrome-h).
     useEffect(() => {
         const el = navRef.current;
@@ -145,7 +205,7 @@ const NavigationMenu = memo(({
         observer.observe(el);
         sync();
         return () => { observer.disconnect(); root.style.removeProperty('--top-chrome-h'); };
-    }, []);
+    }, [compact]);
 
     // Hauteur réellement visible (clavier ouvert sur téléphone) : borne les menus déroulants (--vv-h)
     useEffect(() => {
@@ -301,11 +361,11 @@ const NavigationMenu = memo(({
 
     const planetLabel = useMemo(() => {
         if (selectedAsteroid) {
-            return asteroids.find((a) => a.id === selectedAsteroid)?.englishName ?? selectedAsteroid;
+            return displayName(asteroids.find((a) => a.id === selectedAsteroid)) || selectedAsteroid;
         }
         if (selectedPlanet) {
             if (activeSystemId === 'solar') {
-                return planets.find((p) => p.id === selectedPlanet)?.englishName ?? selectedPlanet;
+                return displayName(planets.find((p) => p.id === selectedPlanet)) || selectedPlanet;
             }
             return selectedPlanet; // nom de la planète exo
         }
@@ -319,7 +379,7 @@ const NavigationMenu = memo(({
                 { id: 'pl-label', label: 'Planètes', kind: 'label' },
                 ...planets.map((p) => ({
                     id: p.id,
-                    label: p.englishName,
+                    label: displayName(p),
                     active: selectedPlanet === p.id,
                     onClick: () => focusPlanet(p.id, 'solar'),
                 })),
@@ -332,7 +392,7 @@ const NavigationMenu = memo(({
                 },
                 ...asteroids.map((a) => ({
                     id: a.id,
-                    label: a.englishName,
+                    label: displayName(a),
                     active: selectedAsteroid === a.id,
                     onClick: () => focusAsteroid(a.id),
                 })),
@@ -357,13 +417,13 @@ const NavigationMenu = memo(({
 
     const moonLabel = useMemo(() => {
         if (!selectedMoon) return 'Choisir une lune';
-        return moonItems.find((m) => m.id === selectedMoon)?.englishName ?? selectedMoon;
+        return displayName(moonItems.find((m) => m.id === selectedMoon)) || selectedMoon;
     }, [selectedMoon, moonItems]);
 
     const moonDropItems = useMemo(() =>
         moonItems.map((m) => ({
             id: m.id,
-            label: m.englishName,
+            label: displayName(m),
             active: selectedMoon === m.id,
             onClick: () => focusMoon(m.id, selectedPlanet),
         })),
@@ -374,7 +434,7 @@ const NavigationMenu = memo(({
 
     const segments = useMemo(() => {
         const list = [
-            { id: 'galaxy', caption: 'Galaxie', label: galaxyLabel, items: galaxyItems },
+            { id: 'galaxy', caption: 'Galaxie', short: 'Galaxies', chosen: true, label: galaxyLabel, items: galaxyItems },
         ];
 
         // Niveau étoile : visible seulement quand un système stellaire est actif
@@ -383,17 +443,24 @@ const NavigationMenu = memo(({
             || selectedMilkyWay === 'Solar System'
             || (!!selectedMilkyWay && !isGalaxyOverviewSelection(selectedMilkyWay))
         ) {
-            list.push({ id: 'star', caption: 'Étoile', label: starLabel, items: starItems });
+            list.push({
+                id: 'star', caption: 'Étoile', short: 'Étoiles', chosen: !isMilkyWayGalaxyActive && !!activeSystemId,
+                label: starLabel, items: starItems,
+            });
         }
 
         // Niveau planète : visible si un système stellaire est actif
         if (activeSystemId && planetItems.length > 0) {
-            list.push({ id: 'planet', caption: 'Corps céleste', label: planetLabel, items: planetItems });
+            list.push({
+                id: 'planet', caption: 'Corps céleste', short: 'Planètes',
+                chosen: !!(selectedPlanet || selectedAsteroid || selectedSolarSystem === 'Asteroid Belt'),
+                label: planetLabel, items: planetItems,
+            });
         }
 
         // Niveau lune : visible si des lunes sont disponibles
         if (activeSystemId === 'solar' && moonDropItems.length > 0) {
-            list.push({ id: 'moon', caption: 'Lune', label: moonLabel, items: moonDropItems });
+            list.push({ id: 'moon', caption: 'Lune', short: 'Lunes', chosen: !!selectedMoon, label: moonLabel, items: moonDropItems });
         }
 
         return list;
@@ -402,7 +469,16 @@ const NavigationMenu = memo(({
         selectedMilkyWay, starLabel, starItems, isMilkyWayGalaxyActive,
         activeSystemId, planetLabel, planetItems,
         moonDropItems, moonLabel,
+        selectedPlanet, selectedAsteroid, selectedSolarSystem, selectedMoon,
     ]);
+
+    if (compact) {
+        return (
+            <nav className={styles.topNavShell} ref={navRef} aria-label="Navigation spatiale">
+                <CompactNav segments={segments} openMenu={openMenu} setOpenMenu={setOpenMenu} onClose={closeMenu} modeTabs={modeTabs} />
+            </nav>
+        );
+    }
 
     return (
         <div className={styles.topNavShell} ref={navRef}>
@@ -426,7 +502,6 @@ const NavigationMenu = memo(({
                     </React.Fragment>
                 ))}
             </nav>
-            {/* Sur mobile, le choix de vue passe sous le fil d'Ariane au lieu de le recouvrir */}
             {modeTabs && <div className={styles.modeTabsInline}>{modeTabs}</div>}
         </div>
     );

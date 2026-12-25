@@ -13,7 +13,7 @@ export function fakeRendererFactory(size = { width: 800, height: 600 }) {
     const factory = (container) => {
         const canvas = document.createElement('canvas');
         container.appendChild(canvas);
-        const renderer = { domElement: canvas, render: jest.fn(), setSize() {}, dispose: jest.fn() };
+        const renderer = { domElement: canvas, render: jest.fn(), clear: jest.fn(), clearDepth: jest.fn(), setSize() {}, dispose: jest.fn() };
         const entry = {
             renderer,
             resize: () => ({ ...size }),

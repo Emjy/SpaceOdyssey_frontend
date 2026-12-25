@@ -21,11 +21,15 @@ function setup() {
     mesh.updateMatrixWorld();
     const onClick = jest.fn();
     const onHover = jest.fn();
-    const onGalaxyDrag = jest.fn();
+    const onMove = jest.fn();
+    const onTurn = jest.fn();
+    const onFling = jest.fn();
     const onZoom = jest.fn();
+    const onPinch = jest.fn();
+    const onPinchEnd = jest.fn();
     const clock = { t: 0 };
-    const input = new PointerInput(element, { getObjects: () => [mesh], camera, onHover, onClick, onGalaxyDrag, onZoom, now: () => clock.t });
-    return { element, input, onClick, onHover, onGalaxyDrag, onZoom, clock };
+    const input = new PointerInput(element, { getObjects: () => [mesh], camera, onHover, onClick, onMove, onTurn, onFling, onZoom, onPinch, onPinchEnd, now: () => clock.t });
+    return { element, input, onClick, onHover, onMove, onTurn, onFling, onZoom, onPinch, onPinchEnd, clock };
 }
 
 describe('PointerInput', () => {
@@ -64,15 +68,107 @@ describe('PointerInput', () => {
         input.dispose();
     });
 
-    test('glisser transmet le déplacement horizontal (rotation de la galaxie)', () => {
-        const { element, input, onGalaxyDrag } = setup();
-        element.dispatchEvent(pointer('pointerdown', 400, 300));
-        window.dispatchEvent(pointer('pointermove', 430, 300));
-        expect(onGalaxyDrag).toHaveBeenCalledWith(30);
-        window.dispatchEvent(pointer('pointerup', 430, 300));
-        window.dispatchEvent(pointer('pointermove', 460, 300));
-        expect(onGalaxyDrag).toHaveBeenCalledTimes(1);
+    test('souris : glisser déplace, clic droit ou Maj fait pivoter', () => {
+        const { element, input, onMove, onTurn } = setup();
+        const drag = (extra) => {
+            element.dispatchEvent(Object.assign(pointer('pointerdown', 400, 300), extra));
+            window.dispatchEvent(pointer('pointermove', 430, 310));
+            window.dispatchEvent(pointer('pointerup', 430, 310));
+            window.dispatchEvent(pointer('pointermove', 460, 300)); // relâché : plus rien
+        };
+        drag({ button: 0 });
+        expect(onMove.mock.calls).toEqual([[30, 10]]);
+        expect(onTurn).not.toHaveBeenCalled();
+        drag({ button: 2 });
+        drag({ button: 0, shiftKey: true });
+        expect(onTurn.mock.calls).toEqual([[30, 10, 0], [30, 10, 0]]);
         input.dispose();
+    });
+
+    describe('doigts', () => {
+        const touchOn = (element) => (type, ...points) => {
+            const e = new Event(type, { bubbles: true, cancelable: true });
+            e.touches = points.map(([clientX, clientY]) => ({ clientX, clientY }));
+            element.dispatchEvent(e);
+        };
+
+        test('un doigt déplace, avec un élan au lâcher', () => {
+            const { element, input, onMove, onTurn, onFling, clock } = setup();
+            const touch = touchOn(element);
+            touch('touchstart', [400, 300]);
+            for (let i = 1; i <= 5; i++) { clock.t += 16; touch('touchmove', [400 + i * 12, 300]); }
+            clock.t += 16;
+            touch('touchend');
+            expect(onMove).toHaveBeenLastCalledWith(12, 0);
+            expect(onTurn).not.toHaveBeenCalled();
+            expect(onFling).toHaveBeenCalledWith('move', expect.closeTo(0.75), 0);
+            input.dispose();
+        });
+
+        test('doigt arrêté avant d’être levé : pas d’élan', () => {
+            const { element, input, onFling, clock } = setup();
+            const touch = touchOn(element);
+            touch('touchstart', [400, 300]);
+            clock.t += 16;
+            touch('touchmove', [440, 300]);
+            clock.t += 300;
+            touch('touchend');
+            expect(onFling).not.toHaveBeenCalled();
+            input.dispose();
+        });
+
+        test('deux doigts qui glissent ou tournent : pivote sans zoomer', () => {
+            const { element, input, onMove, onTurn, onPinch } = setup();
+            const touch = touchOn(element);
+            touch('touchstart', [300, 300], [500, 300]);
+            for (let i = 1; i <= 5; i++) touch('touchmove', [300 + i * 10, 300], [500 + i * 10, 300]);
+            expect(onTurn).toHaveBeenLastCalledWith(10, 0, 0);
+            touch('touchend');
+            onTurn.mockClear();
+            touch('touchstart', [300, 300], [500, 300]);
+            for (let i = 1; i <= 5; i++) {
+                const a = i * 0.06;
+                const [x, y] = [100 * Math.cos(a), 100 * Math.sin(a)];
+                touch('touchmove', [400 - x, 300 - y], [400 + x, 300 + y]);
+            }
+            expect(onTurn.mock.calls.at(-1)[2]).toBeCloseTo(0.06, 5);
+            expect(onPinch).not.toHaveBeenCalled();
+            expect(onMove).not.toHaveBeenCalled();
+            input.dispose();
+        });
+
+        test('pincement un peu tremblé : zoome sans pivoter', () => {
+            const { element, input, onTurn, onPinch } = setup();
+            const touch = touchOn(element);
+            touch('touchstart', [350, 300], [450, 300]);
+            for (let i = 1; i <= 6; i++) touch('touchmove', [350 - i * 8 + i, 300 + i], [450 + i * 8 + i, 300 + i * 2]);
+            expect(onPinch).toHaveBeenCalled();
+            expect(onTurn).not.toHaveBeenCalled();
+            input.dispose();
+        });
+
+        test('après un pincement, le doigt restant déplace la vue, sans saut', () => {
+            const { element, input, onMove } = setup();
+            const touch = touchOn(element);
+            touch('touchstart', [350, 300], [450, 300]);
+            touch('touchmove', [300, 300], [500, 300]);
+            touch('touchend', [300, 300]);
+            for (let i = 1; i <= 3; i++) touch('touchmove', [300 + i * 10, 300]);
+            expect(onMove.mock.calls).toEqual([[10, 0], [10, 0], [10, 0]]);
+            touch('touchend');
+            input.dispose();
+        });
+
+        test('geste interrompu par le système : le suivant fonctionne', () => {
+            const { element, input, onMove } = setup();
+            const touch = touchOn(element);
+            touch('touchstart', [350, 300], [450, 300]);
+            touch('touchcancel');
+            touch('touchstart', [400, 300]);
+            touch('touchmove', [430, 300]);
+            expect(onMove).toHaveBeenCalledWith(30, 0);
+            input.dispose();
+        });
     });
 
     test('molette → onZoom(ndcX, ndcY, signe) ; dispose retire les écouteurs', () => {
@@ -123,16 +219,30 @@ describe('PointerInput', () => {
         input.dispose();
     });
 
-    test('pincement : adouci (40 px de rapprochement ≈ un cran)', () => {
-        const { element, input, onZoom } = setup();
+    test('pincement : rapport des écarts, sans plafond ; élan à la fin du geste, jamais de clic', () => {
+        const { element, input, onZoom, onClick, onPinch, onPinchEnd, clock } = setup();
         const touch = (type, d) => {
-            const e = new Event(type, { cancelable: true });
-            e.touches = [{ clientX: 400 - d / 2, clientY: 300 }, { clientX: 400 + d / 2, clientY: 300 }];
+            const e = new Event(type);
+            e.touches = d == null ? [] : [{ clientX: 400 - d / 2, clientY: 300 }, { clientX: 400 + d / 2, clientY: 300 }];
             element.dispatchEvent(e);
         };
+        const finger = (type, id, x) => {
+            const e = pointer(type, x, 300);
+            Object.defineProperties(e, { pointerType: { value: 'touch' }, pointerId: { value: id } });
+            element.dispatchEvent(e);
+        };
+        finger('pointerdown', 1, 400);
+        finger('pointerdown', 2, 400);
         touch('touchstart', 200);
-        touch('touchmove', 160);
-        expect(onZoom.mock.calls.at(-1)[2]).toBeCloseTo(1, 5);
+        clock.t = 16;
+        touch('touchmove', 250);
+        expect(onPinch).toHaveBeenLastCalledWith(expect.closeTo(0), expect.closeTo(0), 0.8);
+        touch('touchend');
+        expect(onPinchEnd.mock.calls[0][2]).toBeLessThan(0); // continue vers l'avant
+        finger('pointerup', 2, 400);
+        finger('pointerup', 1, 400);
+        expect(onClick).not.toHaveBeenCalled();
+        expect(onZoom).not.toHaveBeenCalled();
         input.dispose();
     });
 

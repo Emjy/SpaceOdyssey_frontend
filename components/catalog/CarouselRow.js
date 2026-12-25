@@ -107,18 +107,12 @@ export default function CarouselRow({
         if (item) onFocusItemRef.current?.(item);
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const skipFocusRef = useRef(false);
     useEffect(() => {
-        if (!activeKey) return;
-        skipFocusRef.current = true;
-        setCenteredKey(activeKey);
+        if (activeKey) setCenteredKey(activeKey);
     }, [activeKey]);
 
     useEffect(() => {
-        if (skipFocusRef.current) {
-            skipFocusRef.current = false;
-            return;
-        }
+        if (activeKey && String(centeredKey) === String(activeKey)) return; // déjà sélectionné
         const centeredItem = items[centeredIndex];
         if (centeredItem) onFocusItemRef.current?.(centeredItem);
     }, [centeredKey]); // eslint-disable-line react-hooks/exhaustive-deps

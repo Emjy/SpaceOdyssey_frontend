@@ -133,6 +133,10 @@
     color: rgba(255, 255, 255, 0.92);
 }
 
+.modeTabShort {
+    display: none;
+}
+
 .modeTabActive {
     color: var(--accent);
     background: rgba(126, 231, 255, 0.12);
@@ -701,61 +705,159 @@
 }
 
 @media screen and (max-width: 980px) {
-    /* Fil d'Ariane sur toute la largeur, choix de vue en dessous */
+    /* Une seule ligne : où l'on est à gauche, choix de vue à droite ; le panneau des lieux s'ouvre dessous */
     .topNavShell {
-        top: 12px;
+        top: max(12px, env(safe-area-inset-top));
         left: 12px;
         right: 12px;
         width: auto;
         min-width: 0;
+        padding: 0;
+        display: block;
+    }
+
+    .compactBar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px;
+        border-radius: 18px;
+        border: 1px solid var(--line-soft);
+        background: rgba(7, 14, 26, 0.86);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+    }
+
+    .compactTrigger {
+        flex: 1;
+        min-width: 0;
+        min-height: 44px;
+        display: flex;
+        align-items: center;
         gap: 6px;
+        padding: 0 8px 0 12px;
+        border: 0;
+        border-radius: 14px;
+        background: transparent;
+        color: var(--text-main);
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .compactText {
+        display: flex;
         flex-direction: column;
-        align-items: flex-start;
+        gap: 3px;
+        min-width: 0;
     }
 
-    /* Chemin long : retour à la ligne. Pas de défilement horizontal : avec le flou d'arrière-plan,
-       Safari découperait les menus déroulants à la hauteur du bandeau. */
-    .topNav {
-        gap: 2px 4px;
-        padding: 4px 8px;
-        flex-wrap: wrap;
-        border-radius: 22px;
+    .compactPath,
+    .compactTitle {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        line-height: 1.15;
     }
 
-    .navTrigger {
-        font-size: 0.86rem;
+    .compactPath {
+        font-size: 0.7rem;
+        color: var(--text-dim);
     }
 
-    .navTriggerLabel {
-        max-width: 132px;
+    .compactTitle {
+        font-size: 1rem;
+        font-weight: 600;
     }
 
-    /* Menus déroulants : largeur du bandeau, jamais hors de l'écran */
-    .topNav {
-        align-self: stretch;
-    }
-
-    .navGroup {
-        position: static;
-    }
-
-    .navDropdown {
+    .compactSheet {
+        position: absolute;
+        top: calc(100% + 8px);
         left: 0;
         right: 0;
-        min-width: 0;
-        top: calc(100% + 8px);
+        z-index: 120;
+        display: flex;
+        flex-direction: column;
         /* jamais sous le clavier : hauteur visible réelle (--vv-h, posée par NavigationMenu) */
-        max-height: min(420px, calc(var(--vv-h, 100dvh) - var(--top-chrome-h, 120px) - 12px));
-        min-height: 160px;
+        max-height: min(520px, calc(var(--vv-h, 100dvh) - var(--top-chrome-h, 70px) - 20px));
+        overflow: hidden;
+        border-radius: 18px;
+        border: 1px solid var(--line-soft);
+        background: rgba(6, 12, 20, 0.96);
+        box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+        animation: dropdownIn 0.15s ease;
+    }
+
+    .compactLevels {
+        flex: none;
+        display: flex;
+        gap: 4px;
+        padding: 6px;
+        border-bottom: 1px solid var(--line-soft);
+    }
+
+    .compactLevel {
+        flex: 1;
+        min-width: 0;
+        min-height: 40px;
+        padding: 0 4px;
+        border: 0;
+        border-radius: 12px;
+        background: transparent;
+        color: var(--text-soft);
+        font-size: 0.86rem;
+        cursor: pointer;
+    }
+
+    .compactLevelActive {
+        background: rgba(126, 231, 255, 0.12);
+        color: var(--accent);
+    }
+
+    .navList {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 4px 0 10px;
+    }
+
+    .navList .navDropdownItem {
+        min-height: 44px;
+        padding: 0 12px;
+    }
+
+    .navList .navDropdownLabel {
+        font-size: 0.95rem;
+    }
+
+    .compactTrigger:focus-visible,
+    .compactLevel:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
     }
 
     .modeTabs {
-        padding: 6px 8px;
+        flex: none;
+        gap: 2px;
+        padding: 0;
+        background: transparent;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
     }
 
     .modeTab {
-        padding: 6px 12px;
-        font-size: 0.78rem;
+        min-height: 44px;
+        padding: 0 12px;
+        border-radius: 14px;
+        font-size: 0.84rem;
+    }
+
+    .modeTabLong {
+        display: none;
+    }
+
+    .modeTabShort {
+        display: inline;
     }
 
     .topBar {

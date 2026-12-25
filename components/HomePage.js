@@ -15,7 +15,11 @@ import CatalogView      from './catalog/CatalogView';
 import InfinityLoader   from './InfinityLoader';
 import usePreventPageZoom from '../hooks/usePreventPageZoom';
 
-const SpaceScene = dynamic(() => import('./SpaceScene'), { ssr: false });
+// Le moteur 3D commence à se charger tout de suite, sans attendre les données.
+const SpaceScene = dynamic(() => import('./SpaceScene'), {
+    ssr: false,
+    loading: () => <div className={styles.loadingState}><InfinityLoader size={64} /></div>,
+});
 
 export default function HomePage() {
     // Petit écran : le choix de vue passe sous le fil d'Ariane (rendu par NavigationMenu).
@@ -52,7 +56,6 @@ export default function HomePage() {
         flyNeighborhoodNonce,
         flyToStarSystem,
         flyToSystemRequest,
-        focusAndromeda,
         focusCatalogGalaxy,
         patchGalaxyInfos,
         focusSagittarusA,
@@ -61,6 +64,7 @@ export default function HomePage() {
         focusPlanet,
         focusAsteroid,
         focusMoon,
+        leaveTo,
         focusStarNonce,
     } = useFocusManager(planets, asteroids, exoplanetSystems);
 
@@ -76,6 +80,7 @@ export default function HomePage() {
     useEffect(() => {
         function onKeyDown(e) {
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+            if (e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+R recharge la page, rien d'autre
             if (e.key === 'r' || e.key === 'R') {
                 if (viewMode === 'orbital') setResetViewNonce(v => v + 1);
             }
@@ -86,16 +91,6 @@ export default function HomePage() {
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [viewMode]);
-
-    if (loading) {
-        return (
-            <div className={styles.pageBackground}>
-                <div className={styles.loadingState}>
-                    <InfinityLoader size={64} />
-                </div>
-            </div>
-        );
-    }
 
     /** Vues du système visité (barre des vues). */
     const handleSystemView = (view) => {
@@ -108,13 +103,17 @@ export default function HomePage() {
         <div className={styles.modeTabs}>
             <button
                 type="button"
+                aria-pressed={!isCatalog}
+                aria-label="Vue orbitale"
                 className={`${styles.modeTab} ${!isCatalog ? styles.modeTabActive : ''}`}
                 onClick={() => setViewMode('orbital')}
             >
-                Vue orbitale
+                <span className={styles.modeTabLong}>Vue orbitale</span>
+                <span className={styles.modeTabShort} aria-hidden>3D</span>
             </button>
             <button
                 type="button"
+                aria-pressed={isCatalog}
                 className={`${styles.modeTab} ${isCatalog ? styles.modeTabActive : ''}`}
                 onClick={() => setViewMode('catalog')}
             >
@@ -150,6 +149,8 @@ export default function HomePage() {
                     focusPlanet={focusPlanet}
                     focusAsteroid={focusAsteroid}
                     focusMoon={focusMoon}
+                    leaveTo={leaveTo}
+                    solarReady={!loading}
                     focusStarNonce={focusStarNonce}
                     showHZ={showHZ}
                     topDownNonce={topDownNonce}
@@ -186,7 +187,6 @@ export default function HomePage() {
                     selectedPlanet={selectedPlanet}
                     selectedMoon={selectedMoon}
                     focusMilkyWay={focusMilkyWay}
-                    focusAndromeda={focusAndromeda}
                     focusCatalogGalaxy={focusCatalogGalaxy}
                     focusStarSystem={focusStarSystem}
                     focusOnSolarSystem={focusOnSolarSystem}
@@ -209,11 +209,10 @@ export default function HomePage() {
                 selectedAsteroid={selectedAsteroid}
                 selectedMoon={selectedMoon}
                 focusMilkyWay={focusMilkyWay}
-                focusAndromeda={focusAndromeda}
                 focusCatalogGalaxy={focusCatalogGalaxy}
                 focusSagittarusA={focusSagittarusA}
                 focusOnSolarSystem={focusOnSolarSystem}
-                focusStarSystem={flyToStarSystem}
+                focusStarSystem={isCatalog ? focusStarSystem : flyToStarSystem}
                 focusNeighborhood={focusNeighborhood}
                 focusPlanet={focusPlanet}
                 focusAsteroid={focusAsteroid}
@@ -262,6 +261,7 @@ export default function HomePage() {
                     onClick={() => { setMobileInfoOpen(v => !v); }}
                     type="button"
                     aria-label="Informations"
+                    aria-expanded={mobileInfoOpen}
                 >
                     {mobileInfoOpen ? <MdInfo /> : <MdInfoOutline />}
                 </button>
