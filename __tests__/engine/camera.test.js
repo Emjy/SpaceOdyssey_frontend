@@ -52,22 +52,60 @@ describe('CameraRig', () => {
 describe('SpaceEngine — vues d’un système', () => {
     function makeEngine() {
         const container = document.createElement('div');
-        const engine = new SpaceEngine(container, { rendererFactory: fakeRendererFactory(), scheduler: fakeScheduler(), now: () => 0 });
-        return { engine };
+        const scheduler = fakeScheduler();
+        let t = 0;
+        const engine = new SpaceEngine(container, { rendererFactory: fakeRendererFactory(), scheduler, now: () => t });
+        const frame = () => { t += 1000 / 60; scheduler.tick(); };
+        const settle = () => { for (let i = 0; i < 200; i++) frame(); };
+        return { engine, frame, settle };
     }
 
-    test('topView / sideView / resetView placent la caméra', () => {
-        const { engine } = makeEngine();
+    test('topView / sideView / resetView : la caméra y glisse', () => {
+        const { engine, settle } = makeEngine();
         engine.setData({ planets: [] });
         engine.setView({ system: 'solar' });
         // OrbitControls.update() écarte la caméra du pôle d'un epsilon (comme avant)
         const near = (actual, expected) => actual.toArray().forEach((v, i) => expect(v).toBeCloseTo(expected[i], 3));
         engine.topView();
+        settle();
         near(engine.camera.position, [0, 110, 0]);
         engine.sideView();
+        settle();
         near(engine.camera.position, [0, 4, 90]);
         engine.resetView();
-        expect(engine.camera.up.toArray()).toEqual([0, 1, 0]);
+        settle();
+        near(engine.camera.up, [0, 1, 0]);
+        engine.dispose();
+    });
+
+    test('changement de vue : ni saut ni bascule de l’image, et un geste reprend la main', () => {
+        const { engine, frame, settle } = makeEngine();
+        engine.setData({ planets: [] });
+        engine.setView({ system: 'solar' });
+        frame();
+        engine.camera.position.set(20, 10, -60); // de l'autre côté : le cas le plus délicat
+        engine.rig.holdDistance();
+        frame();
+        let turn = 0;
+        const watch = (n) => {
+            for (let i = 0; i < n; i++) {
+                const before = engine.camera.quaternion.clone();
+                frame();
+                turn = Math.max(turn, before.angleTo(engine.camera.quaternion));
+            }
+        };
+        engine.topView();
+        watch(200);
+        expect(turn * 60 * 180 / Math.PI).toBeLessThan(130); // degrés par seconde
+        engine.sideView();
+        watch(20);
+        engine.interaction.onZoom(0, 0, -1);
+        const at = engine.camera.position.clone();
+        frame();
+        expect(engine.glide.active).toBe(false);
+        expect(engine.camera.position.distanceTo(at)).toBeLessThan(3);
+        settle();
+        expect(engine.camera.up.y).toBe(1); // l'horizon se redresse
         engine.dispose();
     });
 });

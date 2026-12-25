@@ -30,11 +30,11 @@ export class PointerInput {
      *           onPointerClick?: (pos: {x:number,y:number}, hit: object|null) => boolean }} options
      *   onPointerClick : appelé à chaque clic (px CSS) ; renvoie true s'il a traité le clic.
      */
-    constructor(element, { getObjects, camera, onHover, onClick, onGalaxyDrag, onZoom, onPinch = () => {}, onPinchEnd = () => {}, onInteract = () => {}, onPointerClick = () => false, now = () => performance.now() }) {
+    constructor(element, { getObjects, camera, onHover, onClick, onGalaxyDrag, onZoom, onPinch = () => {}, onPinchEnd = () => {}, onMultiTouch = () => {}, onInteract = () => {}, onPointerClick = () => false, now = () => performance.now() }) {
         this.element = element;
         this.getObjects = getObjects;
         this.camera = camera;
-        this.cb = { onHover, onClick, onGalaxyDrag, onZoom, onPinch, onPinchEnd, onInteract, onPointerClick };
+        this.cb = { onHover, onClick, onGalaxyDrag, onZoom, onPinch, onPinchEnd, onMultiTouch, onInteract, onPointerClick };
         this.raycaster = new THREE.Raycaster();
         this.ndc = new THREE.Vector2();
         this.down = false;
@@ -64,14 +64,19 @@ export class PointerInput {
         };
         this.windowHandlers = {
             pointermove: (e) => this.onDragMove(e),
-            pointerup: (e) => { this.dragLastX = null; this.touches.delete(e.pointerId); },
-            pointercancel: (e) => { this.dragLastX = null; this.touches.delete(e.pointerId); this.down = false; },
+            pointerup: (e) => { this.dragLastX = null; this.liftTouch(e.pointerId); },
+            pointercancel: (e) => { this.dragLastX = null; this.liftTouch(e.pointerId); this.down = false; },
         };
         Object.entries(this.handlers).forEach(([type, fn]) => {
             const passive = type === 'touchstart' || type === 'touchmove';
             element.addEventListener(type, fn, type === 'wheel' ? { passive: false } : (passive ? { passive: true } : undefined));
         });
         Object.entries(this.windowHandlers).forEach(([type, fn]) => window.addEventListener(type, fn));
+    }
+
+    /** Dernier doigt levé : fin du geste à deux doigts. */
+    liftTouch(id) {
+        if (this.touches.delete(id) && !this.touches.size) this.cb.onMultiTouch(false);
     }
 
     get isDown() {
@@ -103,6 +108,7 @@ export class PointerInput {
             if (this.touches.size > 1) { // deuxième doigt : pincement, jamais un clic
                 this.down = false;
                 this.multiTouch = true;
+                this.cb.onMultiTouch(true);
                 return;
             }
             this.multiTouch = false;

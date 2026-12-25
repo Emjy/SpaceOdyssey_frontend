@@ -3,7 +3,16 @@ import { DEFAULT_CAM_DIST, SOLAR_SYSTEM_DEFAULT_POSITION } from '../config';
 import { getObjectRenderRadius, getDistanceForScreenFraction } from '../scale/screenFraction';
 
 export const MAX_DIST_SOLAR = 180;
-export const ZOOM_STEP = 0.045;
+export const ZOOM_STEP = 0.035;
+// Approche automatique (sélection) : au plus un facteur e^1,5 par seconde, pour garder le fil du mouvement.
+const MAX_APPROACH_PER_S = 1.5;
+
+// Mêmes gestes à toutes les échelles : glisser ou un doigt = tourner, clic droit = se déplacer (galaxie seulement).
+const GESTURES = {
+    rotateSpeed: 0.45,
+    mouseButtons: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN },
+    touches: { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN },
+};
 
 // Voie lactée (1 unité = 1 al) : de 0,5 al d'une étoile à la galaxie entière.
 export const MIN_DIST_MILKYWAY = 0.5;
@@ -212,17 +221,14 @@ export class CameraRig {
         up.lerp(NORTH, 0.12).normalize();
     }
 
-    /** Gestes de la Voie lactée : glisser = se déplacer, clic droit = tourner, molette gérée par zoomAt. */
+    /** Gestes de la Voie lactée ; molette gérée par zoomAt. */
     applyMilkyWayControls() {
         Object.assign(this.controls, {
             enabled: true,
             enableZoom: false,
             enablePan: true,
-            enableRotate: true,
             screenSpacePanning: true,
-            mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE },
-            // au doigt comme dans un système : un doigt tourne, deux doigts zooment et déplacent (jamais les deux à la fois)
-            touches: { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN },
+            ...GESTURES,
         });
     }
 
@@ -230,8 +236,7 @@ export class CameraRig {
     applySystemControls() {
         Object.assign(this.controls, {
             enablePan: false,
-            mouseButtons: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN },
-            touches: { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN },
+            ...GESTURES,
         });
         this.resetClipPlanes();
     }
@@ -261,16 +266,15 @@ export class CameraRig {
      * Rejoint la distance visée sans passer sous `minDist`.
      * `instant` (suivi d'une lune) corrige d'un coup ; `free` resynchronise la distance visée.
      */
-    update({ damp }, { minDist, instant = false, free = false }) {
+    update({ damp, deltaMs = 1000 / 60 }, { minDist, instant = false, free = false }) {
         const { camera, controls } = this;
         const dir = this.tmp.dir.subVectors(camera.position, controls.target);
         const current = dir.length();
         const desired = Math.max(this.targetDist, minDist);
         const rate = instant ? 1.0 : damp(0.06);
-        if (current < minDist - 0.001) {
-            camera.position.copy(controls.target).add(dir.normalize().multiplyScalar(minDist));
-        } else if (Math.abs(current - desired) > 0.001) {
-            const next = THREE.MathUtils.lerp(current, desired, rate);
+        if (Math.abs(current - desired) > 0.001) {
+            const limit = instant ? Infinity : Math.exp(MAX_APPROACH_PER_S * deltaMs / 1000);
+            const next = THREE.MathUtils.clamp(THREE.MathUtils.lerp(current, desired, rate), current / limit, current * limit);
             camera.position.copy(controls.target).add(dir.normalize().multiplyScalar(next));
         }
         if (free) this.targetDist = current;

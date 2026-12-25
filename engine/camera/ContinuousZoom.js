@@ -20,7 +20,9 @@ const GESTURE_MS = 600;        // au-delà sans cran, un nouveau geste commence
 const HOLD_MS = 200;
 const RAMP_MS = [1200, 3500];  // un long défilement accélère peu à peu…
 const RAMP_GAIN = 0.8;         // … jusqu'à +80 %, pour traverser la galaxie sans s'épuiser
-const PINCH_POWER = 1.35;      // le pincement suit les doigts, à peine amplifié
+const PINCH_POWER = 1.35;      // de loin, le pincement est un peu amplifié ; dans un système, il suit les doigts
+const CALM_LY = [1, 12];       // à l'approche d'une étoile, le zoom ralentit jusqu'à l'allure du système
+const CALM_STEP = ZOOM_STEP / ZOOM_STEP_MILKYWAY;
 const LOCK_MOVE_PX = 24;       // le curseur a bougé : on cherche un nouvel astre
 const PULL_DISTANCE_LY = 80;   // en deçà, l'étoile visée glisse vers le centre de l'écran
 export const SUN_FIRST_LY = 600; // au-delà, le Soleil passe devant les étoiles voisines
@@ -45,6 +47,12 @@ export class ContinuousZoom {
         this.tmp = new THREE.Vector3();
     }
 
+    /** 1 dans la galaxie, 0 dans un système, progressif entre les deux. */
+    cruise() {
+        if (!this.engine.isMilkyWayMode()) return 0;
+        return THREE.MathUtils.smoothstep(Math.log(this.engine.rig.distance()), ...CALM_LY.map(Math.log));
+    }
+
     get active() {
         return this.pending !== 0;
     }
@@ -62,8 +70,10 @@ export class ContinuousZoom {
         }
         this.lastPush = now;
         if (step > 0) this.lock = null;
-        const ramp = 1 + RAMP_GAIN * THREE.MathUtils.smoothstep(now - this.gestureStart, ...RAMP_MS);
-        this.pending = THREE.MathUtils.clamp(this.pending + step * ramp, -MAX_PENDING, MAX_PENDING);
+        const cruise = this.cruise();
+        const pace = this.engine.isMilkyWayMode() ? THREE.MathUtils.lerp(CALM_STEP, 1, cruise) : 1;
+        const ramp = 1 + cruise * RAMP_GAIN * THREE.MathUtils.smoothstep(now - this.gestureStart, ...RAMP_MS);
+        this.pending = THREE.MathUtils.clamp(this.pending + step * pace * ramp, -MAX_PENDING, MAX_PENDING);
         this.ndc = { x, y };
     }
 
@@ -78,7 +88,7 @@ export class ContinuousZoom {
         this.lastPush = now;
         this.pending = 0;
         this.ndc = { x, y };
-        const factor = THREE.MathUtils.clamp(ratio ** PINCH_POWER, 0.7, 1.4);
+        const factor = THREE.MathUtils.clamp(ratio ** THREE.MathUtils.lerp(1, PINCH_POWER, this.cruise()), 0.7, 1.4);
         this.apply((factor - 1) / (this.engine.isMilkyWayMode() ? ZOOM_STEP_MILKYWAY : ZOOM_STEP));
     }
 
@@ -193,7 +203,7 @@ export class ContinuousZoom {
     zoomInFree(step) {
         const { engine } = this;
         const { rig, camera } = engine;
-        const planet = this.target((cursor) => this.findBody(cursor, engine.getPlanetEntries(), 40, 'planet'));
+        const planet = this.target((cursor) => this.findPlanet(cursor));
         const minDist = engine.getMinDistance();
         if (!planet) {
             const before = rig.distance();
@@ -205,6 +215,7 @@ export class ContinuousZoom {
         const near = getDistanceForScreenFraction(planet.radius, camera, PLANET_PICK_FRACTION);
         if (rig.distance() > Math.max(near, minDist * 1.02)) return;
         this.hold();
+        engine.keepDistance = true; // le geste garde la main : pas d'approche automatique
         engine.emitter.emit('select', { type: 'planet', id: planet.id, systemId: engine.view.system });
     }
 
@@ -261,6 +272,15 @@ export class ContinuousZoom {
 
     // ── Prise à l'écran ─────────────────────────────────────────────────────
 
+    /** Planète visée ; aucune si le curseur est plus près de l'étoile (on zoome alors droit sur elle). */
+    findPlanet(cursor) {
+        const { engine } = this;
+        const planet = this.findBody(cursor, engine.getPlanetEntries(), 30, 'planet');
+        const star = engine.exo?.getStar() ?? engine.solar.getStar();
+        const p = planet && star && this.project(star);
+        return p && Math.hypot(p.x - cursor.x, p.y - cursor.y) - p.radius <= planet.gapPx ? null : planet;
+    }
+
     /** Corps le plus proche du curseur, à `radiusPx` px au plus de son bord. */
     findBody(cursor, entries, radiusPx, type) {
         let best = null;
@@ -274,7 +294,7 @@ export class ContinuousZoom {
         if (!best) return null;
         const { mesh, parentName } = best;
         return {
-            type, id: mesh.userData.name, parentId: parentName, radius: getObjectRenderRadius(mesh),
+            type, id: mesh.userData.name, parentId: parentName, radius: getObjectRenderRadius(mesh), gapPx: bestPx,
             position: () => mesh.getWorldPosition(this.tmp),
         };
     }

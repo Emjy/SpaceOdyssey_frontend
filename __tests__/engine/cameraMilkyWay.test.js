@@ -45,7 +45,7 @@ describe('CameraRig : mode Voie lactée', () => {
         expect(controls.enabled).toBe(true);
         expect(controls.enableZoom).toBe(false);
         expect(controls.screenSpacePanning).toBe(true);
-        expect(controls.mouseButtons).toEqual({ LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE });
+        expect(controls.mouseButtons).toEqual({ LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN });
         expect(controls.touches).toEqual({ ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN });
         rig.preset('milkyway-neighborhood');
         expect(camera.position.toArray()).toEqual([18, 12, 24]);

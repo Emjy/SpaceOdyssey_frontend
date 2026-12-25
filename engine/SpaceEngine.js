@@ -7,6 +7,7 @@ import { createRenderer } from './core/createRenderer';
 import { CameraRig, MIN_DIST_MILKYWAY, clipPlanesFor } from './camera/CameraRig';
 import { CameraFlight } from './camera/CameraFlight';
 import { ContinuousZoom } from './camera/ContinuousZoom';
+import { SystemGlide } from './camera/SystemGlide';
 import { AdaptiveResolution } from './core/AdaptiveResolution';
 import { SYSTEM_UNITS_PER_LY, toSystem, toGalaxy, matchCamera } from './camera/scaleBridge';
 import { zoomPath } from './camera/zoomPath';
@@ -41,7 +42,7 @@ const SYSTEM_VIEW = new THREE.Vector3(SOLAR_SYSTEM_DEFAULT_POSITION.x, SOLAR_SYS
 /** L'interface n'a pas ouvert le système demandé : on rend la main. */
 const ENTER_TIMEOUT_MS = 2000;
 /** Durée du glissement de la caméra vers un nouvel objet. */
-const FOLLOW_MS = 1100;
+const FOLLOW_MS = 1800;
 const STARFIELD_OPACITY = 0.92;
 const ORIGIN = new THREE.Vector3();
 const FLY_VIEWS = ['overview', 'edge', 'sun', 'neighborhood'];
@@ -96,15 +97,16 @@ export class SpaceEngine {
         this.controls.enableZoom = false; // zoom vers le curseur géré par CameraRig
         this.controls.enablePan = false;
         this.controls.enableDamping = true;
-        this.controls.dampingFactor = 0.05;
-        this.controls.rotateSpeed = 0.65;
+        this.controls.dampingFactor = 0.08;
         this.onControlsInteraction = () => this.loop.boost();
-        this.onControlsStart = () => { this.closePickList(); this.loop.boost(); };
+        this.onControlsStart = () => { this.interruptGlide(); this.closePickList(); this.loop.boost(); };
         this.controls.addEventListener('start', this.onControlsStart);
         this.controls.addEventListener('change', this.onControlsInteraction);
         this.rig = new CameraRig(this.camera, this.controls);
 
         this.zoom = new ContinuousZoom(this);
+        this.glide = new SystemGlide();
+        this.leveling = false;       // vue interrompue de biais : l'horizon se redresse
         this.keepDistance = false;   // la prochaine sélection garde la distance courante (zoom arrière)
         this.followLag = new THREE.Vector3(); // écart cible–objet suivi, résorbé en douceur
         this.followed = null;
@@ -269,6 +271,7 @@ export class SpaceEngine {
 
         this.solar.setSelection(next.selection);
         this.exo?.setSelection(next.selection.planet);
+        if (['planet', 'moon', 'asteroid'].some((key) => next.selection[key] !== prev.selection[key])) this.interruptGlide();
         applySelectionFocus(this, prev.selection, next.selection);
         if (this.keepDistance) {
             this.rig.holdDistance();
@@ -284,8 +287,7 @@ export class SpaceEngine {
     /** Vue d'ensemble du système visité (sans effet pendant l'arrivée). */
     focusStar() {
         if (this.arriving) return; // arrivée au zoom : la caméra est déjà où il faut
-        this.zoom.cancel();
-        this.rig.preset('solar-default');
+        this.applyPreset('solar-default');
     }
 
     /** Vue orbitale au-dessus de la cible ; dans la Voie lactée, vol vers la vue d'ensemble. */
@@ -300,10 +302,30 @@ export class SpaceEngine {
     /** Vue de face du système. */
     sideView() { this.applyPreset('side'); }
 
+    /** Vue prédéfinie : la caméra y glisse depuis sa place actuelle. */
     applyPreset(name, options) {
+        const { camera, controls, rig } = this;
         this.zoom.cancel();
-        this.rig.preset(name, options);
+        this.leveling = false;
+        const pose = () => ({ position: camera.position.clone(), target: controls.target.clone(), up: camera.up.clone() });
+        const from = pose();
+        rig.preset(name, options);
         this.loop.boost();
+        if (this.view.system == null) return;
+        const to = pose();
+        this.glide.start({ from, to, anchor: this.getFollowed()?.getWorldPosition(new THREE.Vector3()), now: this.now() });
+        camera.position.copy(from.position);
+        camera.up.copy(from.up);
+        controls.target.copy(from.target);
+        camera.lookAt(from.target);
+    }
+
+    /** Un geste reprend la main pendant un changement de vue. */
+    interruptGlide() {
+        if (!this.glide.active) return;
+        this.glide.cancel();
+        this.rig.holdDistance();
+        this.leveling = true;
     }
 
     /** Vrai dans la Voie lactée (aucun système ouvert, pas de galaxie externe). */
@@ -384,6 +406,7 @@ export class SpaceEngine {
 
     /** Un geste de zoom reprend la main pendant un vol. */
     interruptFlight() {
+        this.interruptGlide();
         if (!this.flight.active && !this.travel.active) return;
         this.flight.cancel();
         this.flightThen = null;
@@ -470,6 +493,8 @@ export class SpaceEngine {
     applyModeCamera() {
         this.emitter.emit('tooltip', null);
         this.zoom.cancel();
+        this.glide.cancel();
+        this.leveling = false;
         const entered = this.entering?.id ?? null;
         this.entering = null;
         if (this.view.externalGalaxy && this.view.system == null) return; // vue posée par 'external-galaxy'
@@ -631,7 +656,6 @@ export class SpaceEngine {
 
     renderSystem(frame) {
         this.showWorlds({ sky: true, systemId: this.view.system });
-        this.controls.enableRotate = true;
         this.controls.enablePan = false;
         this.updateSystems(frame);
         if (this.view.system == null) return; // système quitté : la caméra est en al, image suivante
@@ -731,6 +755,20 @@ export class SpaceEngine {
 
     updateSystems(frame) {
         this.updateBodies(frame);
+        if (this.glide.active) {
+            const object = this.getFollowed();
+            this.followed = object; // déjà rejoint à l'arrivée : pas de second mouvement
+            this.followSince = -Infinity;
+            this.glide.apply(this.camera, this.controls, frame.now, object?.getWorldPosition(this.followPos ??= new THREE.Vector3()));
+            this.rig.holdDistance();
+            this.loop.boost(100);
+            this.updateProximity();
+            return;
+        }
+        if (this.leveling) {
+            this.rig.straighten();
+            this.leveling = this.camera.up.y < 1;
+        }
         this.zoom.update(frame);
         if (this.view.system == null) return;
         this.followSelection(frame);

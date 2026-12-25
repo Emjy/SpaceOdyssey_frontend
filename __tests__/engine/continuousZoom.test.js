@@ -183,6 +183,41 @@ describe('zoom continu dans un système', () => {
         engine.dispose();
     });
 
+    test('zoom au curseur vers une planète : pas d’approche automatique à la sélection', () => {
+        const { engine, frame, wheel } = setup();
+        engine.setView({ system: 'solar', selection: { planet: null, moon: null, asteroid: null } });
+        frame();
+        const mesh = () => engine.findPlanetEntry('jupiter').mesh;
+        wheel(-1, () => engine.view.selection.planet === 'jupiter', { x: () => ndcOf(engine, mesh()).x, y: ndcOf(engine, mesh()).y });
+        const distance = engine.rig.distance();
+        for (let i = 0; i < 120; i++) frame();
+        expect(engine.rig.distance()).toBeCloseTo(distance, 1);
+        engine.dispose();
+    });
+
+    test('viser l’étoile : une planète proche du curseur ne détourne pas le zoom', () => {
+        const { engine, frame, wheel } = setup();
+        engine.setView({ system: 'solar', selection: { planet: null, moon: null, asteroid: null } });
+        engine.camera.position.setLength(170);
+        engine.rig.holdDistance();
+        frame();
+        let n = 0;
+        wheel(-1, () => ++n > 200);
+        expect(engine.controls.target.length()).toBeLessThan(0.01);
+        engine.dispose();
+    });
+
+    test('deux doigts : la caméra ne tourne pas ; un doigt : elle tourne', () => {
+        const { engine, frame } = setup();
+        engine.setView({ system: 'solar', selection: { planet: null, moon: null, asteroid: null } });
+        engine.interaction.onMultiTouch(true);
+        frame();
+        expect(engine.controls.enableRotate).toBe(false);
+        engine.interaction.onMultiTouch(false);
+        expect(engine.controls.enableRotate).toBe(true);
+        engine.dispose();
+    });
+
     test('le pincement suit les doigts : écart doublé → distance divisée par 2^1,35', () => {
         const { engine, frame } = setup();
         frame();

@@ -54,6 +54,9 @@ export function createSceneInteraction(engine) {
 
         onInteract: () => engine.loop.boost(),
 
+        /** À deux doigts, la vue ne tourne pas, même quand OrbitControls suit encore le premier doigt. */
+        onMultiTouch(active) { engine.controls.enableRotate = !active; },
+
         /** @returns {boolean} vrai si un clic ferait quelque chose (curseur « main ») */
         onHover(hit, pos) {
             if (engine.isMilkyWayMode()) {
@@ -148,8 +151,6 @@ export function createSceneInteraction(engine) {
             engine.zoom.push(ndcX, ndcY, stepsPerSecond);
         },
 
-        onGalaxyDrag() {
-            // la Voie lactée se parcourt (glisser = se déplacer) : plus de rotation de l'image
-        },
+        onGalaxyDrag() {},
     };
 }
