@@ -7,7 +7,8 @@ import styles from '../styles/NeighborhoodPanel.module.css';
 const formatLy = (ly) => ly.toLocaleString('fr-FR', { maximumFractionDigits: ly < 10 ? 2 : 1 });
 
 /**
- * Panneau du voisinage solaire : recherche d'étoile, compteur de voyage, fiche d'arrivée.
+ * Recherche d'étoiles dans la Voie lactée (étoiles proches et systèmes à exoplanètes),
+ * compteur de voyage, fiche d'arrivée.
  * Le compteur est écrit directement dans le DOM par la scène (travelRef), sans re-render.
  */
 export default function NeighborhoodPanel({ status, entries = [], onTravel, arrival = null, traveling = false, travelRef }) {
@@ -20,14 +21,14 @@ export default function NeighborhoodPanel({ status, entries = [], onTravel, arri
     };
 
     return (
-        <section className={styles.panel} aria-label="Voisinage solaire">
-            <div className={styles.title}>Voisinage solaire · 100 années-lumière</div>
+        <section className={styles.panel} aria-label="Recherche d'étoiles">
+            <div className={styles.title}>Recherche d&apos;étoiles</div>
             <form role="search" onSubmit={(e) => { e.preventDefault(); if (results[0]) go(results[0].id); }}>
                 <input
                     id="neighborhood-search"
                     className={styles.search}
                     type="search"
-                    placeholder="Chercher une étoile (Sirius, Proxima…)"
+                    placeholder="Étoile ou système (Sirius, Kepler-90…)"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     autoComplete="off"

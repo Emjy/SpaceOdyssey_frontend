@@ -1,0 +1,68 @@
+.bar {
+    position: absolute;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-soft);
+    border-radius: 999px;
+    box-shadow: var(--shadow-panel);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    z-index: 5;
+}
+
+.button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 14px;
+    font: inherit;
+    font-size: 0.84rem;
+    color: var(--text-main, #e8ecf5);
+    background: transparent;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.button:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.icon {
+    font-size: 1.15rem;
+    flex: none;
+    color: var(--accent, #7ee7ff);
+}
+
+/* Écrans étroits : icônes seules (le nom reste en info-bulle et pour les lecteurs d'écran) */
+@media (max-width: 980px) {
+    /* sous le fil d'Ariane : le bas de l'écran reste à la recherche et aux boutons ronds */
+    .bar {
+        top: calc(var(--top-chrome-h, 110px) + 8px);
+        bottom: auto;
+        left: 12px;
+        transform: none;
+    }
+
+    .label {
+        display: none;
+    }
+
+    .button {
+        padding: 0;
+        justify-content: center;
+    }
+}

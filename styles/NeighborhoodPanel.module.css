@@ -98,3 +98,13 @@
     font-size: 0.72rem;
     opacity: 0.55;
 }
+
+/* Téléphone : au-dessus des boutons ronds (menu, infos) en bas à droite */
+@media (max-width: 980px) {
+    .panel {
+        left: 12px;
+        right: 12px;
+        bottom: 80px;
+        width: auto;
+    }
+}

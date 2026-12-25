@@ -91,10 +91,14 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         setNbMoons(0);
     }, []);
 
-    /** Niveau « voisinage solaire » : les étoiles réelles à moins de 100 al. */
+    /**
+     * Voisinage solaire : un endroit de la Voie lactée (les étoiles réelles à moins de 100 al) ;
+     * on revient dans la Voie lactée et la caméra y vole (flyNeighborhoodNonce).
+     */
+    const [flyNeighborhoodNonce, setFlyNeighborhoodNonce] = useState(0);
     const focusNeighborhood = useCallback(() => {
         setInfos(SPECIAL_OBJECTS.soleil);
-        setSelectedMilkyWay('Neighborhood');
+        setSelectedMilkyWay(null);
         setSelectedSolarSystem(null);
         setSelectedPlanet(null);
         setSelectedAsteroid(null);
@@ -104,6 +108,7 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         setFocusOneMoon(false);
         setMoons([]);
         setNbMoons(0);
+        setFlyNeighborhoodNonce((n) => n + 1);
     }, []);
 
     const focusCatalogGalaxy = useCallback((galaxy) => {
@@ -273,6 +278,7 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
 
         focusMilkyWay,
         focusNeighborhood,
+        flyNeighborhoodNonce,
         focusCatalogGalaxy,
         patchGalaxyInfos,
         focusSagittarusA,

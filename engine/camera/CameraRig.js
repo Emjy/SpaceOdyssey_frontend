@@ -15,9 +15,10 @@ export const MAX_DIST_MILKYWAY = 150000;
 export const ZOOM_STEP_MILKYWAY = 0.15;
 const GALACTIC_CENTER = new THREE.Vector3(26000, 0, 0);
 
+const FIT_ASPECT = 1.6;
 const MILKYWAY_PRESETS = {
-    'milkyway-overview': { target: GALACTIC_CENTER, offset: [0, 90000, 52000], relative: true },
-    'milkyway-edge': { target: GALACTIC_CENTER, offset: [0, 4000, 110000], relative: true },
+    'milkyway-overview': { target: GALACTIC_CENTER, offset: [0, 90000, 52000], relative: true, fitWidth: true },
+    'milkyway-edge': { target: GALACTIC_CENTER, offset: [0, 4000, 110000], relative: true, fitWidth: true },
     'milkyway-sun': { target: new THREE.Vector3(), offset: [1000, 600, 1400], relative: false },
     'milkyway-neighborhood': { target: new THREE.Vector3(), offset: [18, 12, 24], relative: false },
 };
@@ -99,6 +100,8 @@ export class CameraRig {
         const p = MILKYWAY_PRESETS[name];
         const target = p.target.clone();
         const position = new THREE.Vector3(...p.offset);
+        // Vues larges réglées pour un écran 16:10 : plus étroit (portrait), on recule pour garder la largeur.
+        if (p.fitWidth) position.multiplyScalar(Math.max(1, FIT_ASPECT / this.camera.aspect));
         if (p.relative) position.add(target);
         return { position, target };
     }

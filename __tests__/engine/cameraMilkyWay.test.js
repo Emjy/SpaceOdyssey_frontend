@@ -5,7 +5,7 @@ import {
 } from '../../engine/camera/CameraRig';
 
 function makeRig() {
-    const camera = new THREE.PerspectiveCamera(50, 4 / 3, 0.005, 2000);
+    const camera = new THREE.PerspectiveCamera(50, 16 / 10, 0.005, 2000); // format de référence des vues larges
     const controls = { target: new THREE.Vector3(), enabled: true, update: jest.fn() };
     camera.position.set(0, 24, 36);
     return { rig: new CameraRig(camera, controls), camera, controls };
@@ -53,6 +53,17 @@ describe('CameraRig : mode Voie lactée', () => {
         expect(t.target.toArray()).toEqual([26000, 0, 0]);
         expect(t.position.toArray()).toEqual([26000, 4000, 110000]);
         expect(camera.position.toArray()).toEqual([18, 12, 24]); // presetTarget ne bouge rien
+    });
+
+    test('écran en portrait : vues larges reculées pour garder toute la galaxie ; vues proches inchangées', () => {
+        const { rig, camera } = makeRig();
+        const landscape = rig.presetTarget('milkyway-overview');
+        camera.aspect = 390 / 844;
+        const portrait = rig.presetTarget('milkyway-overview');
+        const d = (t) => t.position.distanceTo(t.target);
+        expect(d(portrait)).toBeGreaterThan(d(landscape) * 2);
+        expect(portrait.target.toArray()).toEqual(landscape.target.toArray());
+        expect(rig.presetTarget('milkyway-neighborhood').position.toArray()).toEqual([18, 12, 24]);
     });
 
     test('plans de coupe adaptés aux extrêmes', () => {

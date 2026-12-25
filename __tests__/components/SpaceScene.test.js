@@ -17,6 +17,9 @@ jest.mock('../../engine/SpaceEngine', () => ({
             sideView: jest.fn(),
             focusStar: jest.fn(),
             travelTo: jest.fn(() => true),
+            flyToView: jest.fn(() => true),
+            choosePick: jest.fn(() => true),
+            closePickList: jest.fn(),
             getNeighborhoodStar: jest.fn((id) => ({ id, name: 'Sirius', spect: 'A1V', distanceLy: 8.6 })),
             dispose: jest.fn(() => { engine.disposed = true; }),
         };
@@ -97,20 +100,21 @@ describe('SpaceScene', () => {
         expect(baseProps.focusMoon).toHaveBeenCalledWith('lune', 'terre');
     });
 
-    test('clic sur le Soleil dans la galaxie → voisinage ; arrivée sur une étoile à planètes → son système', () => {
+    test('plongée vers le Soleil → système solaire ; arrivée sur une étoile à planètes → son système', () => {
         render(<SpaceScene {...baseProps} />);
         const engine = instances.at(-1);
         act(() => engine.listeners.select({ type: 'galaxy-star', id: 'solar', systemId: 'solar' }));
-        expect(baseProps.focusNeighborhood).toHaveBeenCalled();
-        expect(baseProps.focusStarSystem).not.toHaveBeenCalled();
+        expect(baseProps.focusStarSystem).toHaveBeenCalledWith('solar');
+        expect(baseProps.focusNeighborhood).not.toHaveBeenCalled();
         act(() => engine.listeners.select({ type: 'neighborhood-star', id: 'hyg:9', systemId: 'exo_x' }));
         expect(baseProps.focusStarSystem).toHaveBeenCalledWith('exo_x');
     });
 
-    test('voisinage : le mode est transmis et le panneau s’affiche à l’arrivée', () => {
-        const { container } = render(<SpaceScene {...baseProps} selectedMilkyWay="Neighborhood" />);
+    test('Voie lactée : vue transmise (system null), panneau de recherche et fiche d\'arrivée', () => {
+        const { container } = render(<SpaceScene {...baseProps} selectedMilkyWay={null} />);
         const engine = instances.at(-1);
-        expect(engine.setView).toHaveBeenLastCalledWith(expect.objectContaining({ system: 'neighborhood' }));
+        expect(engine.setView).toHaveBeenLastCalledWith(expect.objectContaining({ system: null }));
+        expect(screen.getByText("Recherche d'étoiles")).toBeTruthy();
         act(() => engine.listeners.select({ type: 'neighborhood-star', id: 'hyg:1', systemId: null }));
         expect(container.textContent).toContain('8,6 al du Soleil');
     });
@@ -130,7 +134,7 @@ describe('SpaceScene', () => {
     });
 
     test('voisinage : la recherche utilise les entrées du moteur (une étoile appariée = une suggestion)', () => {
-        render(<SpaceScene {...baseProps} selectedMilkyWay="Neighborhood" />);
+        render(<SpaceScene {...baseProps} selectedMilkyWay={null} />);
         const engine = instances.at(-1);
         act(() => engine.listeners.neighborhoodEntries([
             { id: 'hyg:2', name: 'ε Eridani', aliases: ['eps Eri'] },
@@ -141,6 +145,32 @@ describe('SpaceScene', () => {
         expect(buttons).toHaveLength(1);
         fireEvent.click(buttons[0]);
         expect(engine.travelTo).toHaveBeenCalledWith('hyg:2');
+    });
+
+    test('boutons de vue et voisinage par nonce → flyToView', () => {
+        const { rerender } = render(<SpaceScene {...baseProps} selectedMilkyWay={null} flyNeighborhoodNonce={0} />);
+        const engine = instances.at(-1);
+        fireEvent.click(screen.getByRole('button', { name: 'Par la tranche' }));
+        expect(engine.flyToView).toHaveBeenCalledWith('edge');
+        rerender(<SpaceScene {...baseProps} selectedMilkyWay={null} flyNeighborhoodNonce={1} />);
+        expect(engine.flyToView).toHaveBeenLastCalledWith('neighborhood');
+    });
+
+    test('liste de choix : affichée sur l\'événement, un choix appelle choosePick', () => {
+        render(<SpaceScene {...baseProps} selectedMilkyWay={null} />);
+        const engine = instances.at(-1);
+        act(() => engine.listeners.pickList({ x: 10, y: 10, items: [
+            { systemId: 'A', name: 'Alpha', distanceLy: 10 }, { systemId: 'B', name: 'Beta', distanceLy: 20 },
+        ] }));
+        fireEvent.click(screen.getByRole('option', { name: /Beta/ }));
+        expect(engine.choosePick).toHaveBeenCalledWith('B');
+        act(() => engine.listeners.pickList(null));
+        expect(screen.queryByRole('listbox')).toBeNull();
+    });
+
+    test('pas de boutons de vue dans un système', () => {
+        render(<SpaceScene {...baseProps} />);
+        expect(screen.queryByRole('button', { name: 'Par la tranche' })).toBeNull();
     });
 
     test('sans planètes ni astéroïdes en props : un nouveau rendu ne renvoie pas de nouvelles données au moteur', () => {

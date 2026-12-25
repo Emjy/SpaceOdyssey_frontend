@@ -52,6 +52,7 @@ export default function HomePage() {
 
         focusMilkyWay,
         focusNeighborhood,
+        flyNeighborhoodNonce,
         focusAndromeda,
         focusCatalogGalaxy,
         patchGalaxyInfos,
@@ -161,6 +162,7 @@ export default function HomePage() {
                     showHZ={showHZ}
                     topDownNonce={topDownNonce}
                     sideViewNonce={sideViewNonce}
+                    flyNeighborhoodNonce={flyNeighborhoodNonce}
                     paused={isCatalog || shouldUseExternalGalaxyHero}
                 />
             </div>
