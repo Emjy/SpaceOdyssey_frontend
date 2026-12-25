@@ -34,8 +34,9 @@ describe('étoiles résolues de la Voie lactée', () => {
     });
 
     test('déterministe et fini', () => {
-        const first = starLayerChunks({ profile: 'desktop', chunk: 4000 }).next().value;
-        const a = desktop.layers.disk[0].positions, b = first.positions;
+        let first;
+        for (const c of starLayerChunks({ profile: 'desktop', chunk: 4000 })) { if (c.positions.length) { first = c; break; } }
+        const a = desktop.layers.disk.find((c) => c.positions.length).positions, b = first.positions;
         expect(Array.from(b)).toEqual(Array.from(a));
         Object.values(desktop.layers).flat().forEach((c) => {
             expect(c.positions.every(Number.isFinite)).toBe(true);

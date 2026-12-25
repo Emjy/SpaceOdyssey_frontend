@@ -8,8 +8,8 @@ const MATCH_RADIUS_LY = 0.5;
 const LABEL_REFRESH_FRAMES = 12;
 
 /**
- * Voisinage solaire : étoiles HYG à moins de 100 al (un seul THREE.Points) et systèmes NASA
- * à leur vraie position. 1 unité de scène = 1 année-lumière, repère galactique (y = pôle nord).
+ * Voisinage solaire : étoiles HYG à moins de 100 al (un seul THREE.Points), appariées aux systèmes NASA
+ * (les marqueurs des systèmes sont dans MilkyWayWorld). 1 unité de scène = 1 année-lumière, repère galactique (y = pôle nord).
  *
  * Entrée : { id, name, position, hasPlanets, systemId, distanceLy, spect, absmag }.
  */
@@ -27,12 +27,11 @@ export class NeighborhoodWorld {
         this.entries = [];
         this.byId = new Map();
         this.points = null;
-        this.rings = new THREE.Group();
-        this.root.add(this.rings);
         this.labels = new THREE.Group();
         this.root.add(this.labels);
         this.labelSprites = new Map();
         this.frameCount = 0;
+        this.opacity = 1;
     }
 
     /** @param {{ stars?: object[], systems?: object[] }} data */
@@ -43,7 +42,6 @@ export class NeighborhoodWorld {
         this.rebuildEntries();
         this.clearLabels(); // noms et positions ont pu changer : étiquettes recréées à la demande
         if (stars || this.entries.length !== before || !this.points) this.rebuildPoints();
-        this.rebuildRings();
         this.frameCount = 0;
     }
 
@@ -119,26 +117,9 @@ export class NeighborhoodWorld {
             transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         });
         this.points = new THREE.Points(geometry, material);
+        this.points.visible = this.opacity > 0;
         this.points.userData = { type: 'neighborhood' };
         this.root.add(this.points);
-    }
-
-    rebuildRings() {
-        this.rings.children.slice().forEach((ring) => { ring.removeFromParent(); ring.material.dispose(); });
-        for (const e of this.entries) {
-            if (!e.hasPlanets) continue;
-            const ring = new THREE.Sprite(new THREE.SpriteMaterial({
-                map: this.ctx.sharedTextures.selectionRing, color: 0x7fd4ff, transparent: true,
-                depthWrite: false, sizeAttenuation: false, opacity: 0.8,
-            }));
-            ring.scale.setScalar(0.03);
-            ring.position.copy(e.position);
-            this.rings.add(ring);
-        }
-    }
-
-    ringCount() {
-        return this.rings.children.length;
     }
 
     /** Entrée par id d'étoile, ou par id de système NASA (recherche par nom d'hôte). */
@@ -175,6 +156,8 @@ export class NeighborhoodWorld {
             if (this.labelSprites.has(id)) continue;
             const e = this.byId.get(id);
             const sprite = makeLabelSprite(e.name);
+            sprite.userData.label = true;
+            sprite.material.opacity = this.opacity;
             sprite.position.copy(e.position);
             this.labels.add(sprite);
             this.labelSprites.set(id, sprite);
@@ -188,6 +171,17 @@ export class NeighborhoodWorld {
             sprite.material.dispose();
         }
         this.labelSprites.clear();
+    }
+
+    /** Fondu de la couche (étoiles et étiquettes) ; cachée à 0. */
+    setOpacity(value) {
+        this.opacity = value;
+        if (this.points) {
+            this.points.material.opacity = value;
+            this.points.visible = value > 0;
+        }
+        this.labels.visible = value > 0.01;
+        for (const sprite of this.labelSprites.values()) sprite.material.opacity = value;
     }
 
     setVisible(visible) {

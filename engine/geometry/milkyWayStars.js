@@ -69,16 +69,26 @@ function makeDiskSampler(armBias, corners) {
 }
 
 let diskCorners = null;
-/** Modèle aux coins de la grille (calculé une fois, partagé par le disque et les géantes). */
-function getDiskCorners() {
-    if (!diskCorners) {
-        diskCorners = new Array((GRID + 1) * (GRID + 1));
-        for (let j = 0; j <= GRID; j++) {
-            for (let i = 0; i <= GRID; i++) {
-                diskCorners[j * (GRID + 1) + i] = model(-DISK_EXTENT + i * CELL, -DISK_EXTENT + j * CELL);
-            }
+const GRID_ROWS_PER_STEP = 16;
+
+/**
+ * Calcule le modèle aux coins de la grille par paquets de lignes (une étape = ~10 ms),
+ * pour que la construction s'étale sur plusieurs images. Partagé par le disque et les géantes.
+ */
+function* diskGridSteps() {
+    if (diskCorners) return;
+    const corners = new Array((GRID + 1) * (GRID + 1));
+    for (let j = 0; j <= GRID; j++) {
+        for (let i = 0; i <= GRID; i++) {
+            corners[j * (GRID + 1) + i] = model(-DISK_EXTENT + i * CELL, -DISK_EXTENT + j * CELL);
         }
+        if (j % GRID_ROWS_PER_STEP === GRID_ROWS_PER_STEP - 1) yield;
     }
+    diskCorners = corners;
+}
+
+function getDiskCorners() {
+    if (!diskCorners) Array.from(diskGridSteps());
     return diskCorners;
 }
 
@@ -130,7 +140,8 @@ const LAYERS = {
 };
 
 /**
- * Produit les étoiles par tranches de `chunk` points au plus, couche après couche,
+ * Produit les étoiles par tranches de `chunk` points au plus (tranches vides pendant le calcul de la grille),
+ * couche après couche,
  * dans l'ordre de STAR_LAYER_COUNTS (même flux pseudo-aléatoire que l'exemple).
  * @yields {{ layer: string, offset: number, positions: Float32Array, colors: Float32Array }}
  */
@@ -139,6 +150,10 @@ export function* starLayerChunks({ profile = 'desktop', seed = 7, chunk = 4000 }
     const color = new Color();
     for (const [layer, count] of Object.entries(STAR_LAYER_COUNTS[profile])) {
         const make = LAYERS[layer];
+        if (layer === 'disk') {
+            // tranches vides pendant le calcul de la grille du disque (étalé sur plusieurs images)
+            for (const _ of diskGridSteps()) yield { layer, offset: 0, positions: new Float32Array(0), colors: new Float32Array(0) };
+        }
         for (let offset = 0; offset < count; offset += chunk) {
             const n = Math.min(chunk, count - offset);
             const positions = new Float32Array(n * 3), colors = new Float32Array(n * 3);
