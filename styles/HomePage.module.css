@@ -76,10 +76,12 @@
     min-width: 320px;
     padding: 4px 0;
     z-index: 50;
+    /* fil d'Ariane puis choix de vue à sa suite (à la ligne s'il est long) : jamais de chevauchement */
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
     pointer-events: auto;
     border: 0;
     background: transparent;
@@ -273,8 +275,9 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 2px 0;
-    border-radius: 0;
+    min-height: 40px;
+    padding: 2px 6px;
+    border-radius: 10px;
     border: 0;
     background: transparent;
     color: rgba(236, 244, 255, 0.9);
@@ -287,6 +290,29 @@
 .navTrigger:hover,
 .navTriggerOpen {
     color: #ffffff;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.navTrigger:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+/* Légende du niveau (Galaxie, Étoile…) au-dessus du choix */
+.navTriggerText {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    min-width: 0;
+}
+
+.navTriggerCaption {
+    font-size: 0.6rem;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: rgba(162, 194, 255, 0.62);
+    line-height: 1;
 }
 
 .navTriggerLabel {
@@ -675,19 +701,34 @@
 }
 
 @media screen and (max-width: 980px) {
-    /* Fil d'Ariane sur toute la largeur (sauf le bouton réglages), choix de vue en dessous */
+    /* Fil d'Ariane sur toute la largeur, choix de vue en dessous */
     .topNavShell {
         top: 12px;
         left: 12px;
-        right: 64px;
+        right: 12px;
         width: auto;
         min-width: 0;
         gap: 6px;
+        flex-direction: column;
+        align-items: flex-start;
     }
 
+    /* une seule ligne qui défile horizontalement si le chemin est long */
     .topNav {
-        gap: 4px;
-        padding: 6px 10px;
+        gap: 2px;
+        padding: 4px 8px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .topNav::-webkit-scrollbar {
+        display: none;
+    }
+
+    .navGroup,
+    .navChevron {
+        flex: 0 0 auto;
     }
 
     .navTrigger {
@@ -799,8 +840,8 @@
     .mobileInfoFab {
         display: flex;
         position: fixed;
-        bottom: 20px;
-        right: 76px;
+        bottom: 12px;
+        right: 12px;
         z-index: 80;
         width: 48px;
         height: 48px;

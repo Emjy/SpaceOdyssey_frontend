@@ -19,8 +19,7 @@ async function pick(page, menuLabel, itemLabel) {
 }
 
 async function setting(page, label) {
-    await page.getByLabel('Options').click();
-    await page.getByText(label, { exact: true }).click();
+    await page.getByRole('button', { name: label, exact: true }).click(); // barre des vues
 }
 
 /** Clique là où au moins deux systèmes tombent dans le rayon de prise (liste de choix attendue). */
@@ -46,11 +45,11 @@ async function clickCrowdedSystem(page) {
 // Joués dans l'ordre, sur une même page.
 export const SCENARIOS = [
     { name: '01-voie-lactee', frames: 60, run: async () => {} },
-    { name: '02-systeme-solaire', frames: 360, run: (p) => pick(p, 'Étoiles', 'Soleil') },
-    { name: '03-focus-terre', frames: 240, run: (p) => pick(p, 'Corps célestes', 'Earth') },
-    { name: '04-focus-lune', frames: 240, run: (p) => pick(p, 'Lunes', 'La Lune') },
+    { name: '02-systeme-solaire', frames: 360, run: (p) => pick(p, 'Choisir une étoile', 'Soleil') },
+    { name: '03-focus-terre', frames: 240, run: (p) => pick(p, 'Choisir un corps', 'Earth') },
+    { name: '04-focus-lune', frames: 240, run: (p) => pick(p, 'Choisir une lune', 'La Lune') },
     { name: '05-exo-HOST-0003', frames: 360, run: (p) => pick(p, 'Soleil', 'HOST-0003') },
-    { name: '06-exoplanete-HOST-0003-b', frames: 240, run: (p) => pick(p, 'Corps célestes', 'HOST-0003 b') },
+    { name: '06-exoplanete-HOST-0003-b', frames: 240, run: (p) => pick(p, 'Choisir un corps', 'HOST-0003 b') },
     { name: '07-retour-solaire', frames: 360, run: (p) => pick(p, 'HOST-0003', 'Soleil') },
     { name: '08-catalogue', frames: 60, run: (p) => p.getByText('Catalogue', { exact: true }).click() },
     { name: '09-vue-dessus', frames: 120, run: async (p) => { await p.getByText('Vue orbitale', { exact: true }).click(); await setting(p, 'Vue du dessus'); } },

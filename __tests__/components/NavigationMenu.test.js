@@ -26,15 +26,15 @@ describe('NavigationMenu', () => {
     test('« Voisinage solaire » appelle focusNeighborhood ; plus de niveau « Voisinage solaire » dans le fil', () => {
         const focusNeighborhood = jest.fn();
         renderMenu({ focusNeighborhood });
-        expect(screen.queryByRole('button', { name: /^Voisinage solaire/ })).toBeNull();
-        openSegment('Étoiles');
+        expect(screen.queryByRole('button', { name: /^Voisinage solaire/ })).toBeNull(); // plus un niveau du fil
+        openSegment('Choisir une étoile');
         fireEvent.click(screen.getByRole('button', { name: /Voisinage solaire/ }));
         expect(focusNeighborhood).toHaveBeenCalled();
     });
 
     test('étoiles : rubriques, exoétoiles triées par distance avec la distance affichée', () => {
         const { container } = renderMenu({ focusNeighborhood: noop });
-        openSegment('Étoiles');
+        openSegment('Choisir une étoile');
         const texts = menuTexts(container);
         expect(texts).toContain('Près de nous');
         expect(texts.some((t) => t.startsWith('Exoétoiles (2)'))).toBe(true);
@@ -51,5 +51,22 @@ describe('NavigationMenu', () => {
         const texts = menuTexts(container);
         expect(texts.indexOf('Notre galaxie')).toBeGreaterThanOrEqual(0);
         expect(texts.indexOf('Autres galaxies')).toBeGreaterThan(texts.indexOf('Notre galaxie'));
+    });
+
+    test('chaque niveau du fil est légendé (galaxie, étoile, corps, lune)', () => {
+        renderMenu({
+            selectedMilkyWay: 'Solar System',
+            planets: [{ id: 'terre', englishName: 'Earth' }],
+            moons: [{ id: 'lune', englishName: 'La Lune' }],
+        });
+        expect(screen.getByRole('button', { name: 'Galaxie : Voie Lactée' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Étoile : Soleil' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Corps céleste : Choisir un corps' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Lune : Choisir une lune' })).toBeTruthy();
+    });
+
+    test('dans la Voie lactée : invite « Choisir une étoile »', () => {
+        renderMenu();
+        expect(screen.getByRole('button', { name: 'Étoile : Choisir une étoile' })).toBeTruthy();
     });
 });

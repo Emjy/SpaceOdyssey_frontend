@@ -47,16 +47,20 @@
     color: var(--accent, #7ee7ff);
 }
 
-/* Écrans étroits : icônes seules (le nom reste en info-bulle et pour les lecteurs d'écran) */
-@media (max-width: 980px) {
-    /* sous le fil d'Ariane : le bas de l'écran reste à la recherche et aux boutons ronds */
-    .bar {
-        top: calc(var(--top-chrome-h, 110px) + 8px);
-        bottom: auto;
-        left: 12px;
-        transform: none;
-    }
+/* Zone habitable activée */
+.buttonOn {
+    background: rgba(126, 231, 255, 0.14);
+    box-shadow: inset 0 0 0 1px rgba(126, 231, 255, 0.35);
+}
 
+.separator {
+    width: 1px;
+    margin: 8px 2px;
+    background: var(--line-soft);
+}
+
+/* Largeur moyenne : icônes seules (le nom reste en info-bulle et pour les lecteurs d'écran) */
+@media (max-width: 1180px) {
     .label {
         display: none;
     }
@@ -66,3 +70,12 @@
         justify-content: center;
     }
 }
+
+/* Téléphone : au centre de la rangée du bas, entre la recherche et la fiche */
+@media (max-width: 980px) {
+    .bar {
+        bottom: 12px;
+        gap: 2px;
+    }
+}
+

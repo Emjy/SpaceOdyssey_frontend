@@ -115,7 +115,7 @@ describe('SpaceScene', () => {
         const { container } = render(<SpaceScene {...baseProps} selectedMilkyWay={null} />);
         const engine = instances.at(-1);
         expect(engine.setView).toHaveBeenLastCalledWith(expect.objectContaining({ system: null }));
-        expect(screen.getByText("Recherche d'étoiles")).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Rechercher une étoile' })).toBeTruthy();
         act(() => engine.listeners.select({ type: 'neighborhood-star', id: 'hyg:1', systemId: null }));
         expect(container.textContent).toContain('8,6 al du Soleil');
     });
@@ -141,6 +141,7 @@ describe('SpaceScene', () => {
             { id: 'hyg:2', name: 'ε Eridani', aliases: ['eps Eri'] },
             { id: 'hyg:3', name: 'Véga', aliases: [] },
         ]));
+        fireEvent.click(screen.getByRole('button', { name: 'Rechercher une étoile' }));
         fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'eps' } });
         const buttons = screen.getAllByRole('button').filter((b) => b.textContent === 'ε Eridani');
         expect(buttons).toHaveLength(1);

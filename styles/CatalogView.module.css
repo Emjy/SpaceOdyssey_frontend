@@ -7,7 +7,7 @@
     touch-action: none;
     display: flex;
     flex-direction: column;
-    padding: 64px 32px 24px;
+    padding: calc(var(--top-chrome-h, 56px) + 8px) 32px 24px; /* sous le fil d'Ariane, quelle que soit sa hauteur */
     box-sizing: border-box;
     height: 100dvh;
 }

@@ -86,14 +86,19 @@ function Dropdown({ items, onClose, searchThreshold = 8 }) {
 
 // ─── Bouton de section breadcrumb ────────────────────────────────────────────
 
-function NavSegment({ label, isOpen, onClick }) {
+function NavSegment({ caption, label, isOpen, onClick }) {
     return (
         <button
             type="button"
             className={`${styles.navTrigger} ${isOpen ? styles.navTriggerOpen : ''}`}
             onClick={onClick}
+            aria-label={`${caption} : ${label}`}
+            aria-expanded={isOpen}
         >
-            <span className={styles.navTriggerLabel}>{label}</span>
+            <span className={styles.navTriggerText}>
+                <span className={styles.navTriggerCaption} aria-hidden>{caption}</span>
+                <span className={styles.navTriggerLabel}>{label}</span>
+            </span>
             <MdKeyboardArrowDown className={`${styles.navTriggerIcon} ${isOpen ? styles.navTriggerIconOpen : ''}`} />
         </button>
     );
@@ -235,8 +240,8 @@ const NavigationMenu = memo(({
     // ── Niveau 2 : Étoile ────────────────────────────────────────────────────
 
     const starLabel = useMemo(() => {
-        if (isMilkyWayGalaxyActive) return 'Étoiles';
-        if (isGalaxyOverviewSelection(selectedMilkyWay)) return 'Étoile';
+        if (isMilkyWayGalaxyActive) return 'Choisir une étoile';
+        if (isGalaxyOverviewSelection(selectedMilkyWay)) return 'Choisir une étoile';
         if (selectedMilkyWay === 'Solar System') return 'Soleil';
         return selectedMilkyWay; // hostname de l'exoétoile
     }, [selectedMilkyWay, isMilkyWayGalaxyActive]);
@@ -294,7 +299,7 @@ const NavigationMenu = memo(({
             return selectedPlanet; // nom de la planète exo
         }
         if (selectedSolarSystem === 'Asteroid Belt') return "Ceinture d'astéroïdes";
-        return 'Corps célestes';
+        return 'Choisir un corps';
     }, [selectedPlanet, selectedAsteroid, selectedSolarSystem, planets, asteroids, activeSystemId]);
 
     const planetItems = useMemo(() => {
@@ -340,7 +345,7 @@ const NavigationMenu = memo(({
     // ── Niveau 4 : Lune ──────────────────────────────────────────────────────
 
     const moonLabel = useMemo(() => {
-        if (!selectedMoon) return 'Lunes';
+        if (!selectedMoon) return 'Choisir une lune';
         return moonItems.find((m) => m.id === selectedMoon)?.englishName ?? selectedMoon;
     }, [selectedMoon, moonItems]);
 
@@ -358,7 +363,7 @@ const NavigationMenu = memo(({
 
     const segments = useMemo(() => {
         const list = [
-            { id: 'galaxy', label: galaxyLabel, items: galaxyItems },
+            { id: 'galaxy', caption: 'Galaxie', label: galaxyLabel, items: galaxyItems },
         ];
 
         // Niveau étoile : visible seulement quand un système stellaire est actif
@@ -367,17 +372,17 @@ const NavigationMenu = memo(({
             || selectedMilkyWay === 'Solar System'
             || (!!selectedMilkyWay && !isGalaxyOverviewSelection(selectedMilkyWay))
         ) {
-            list.push({ id: 'star', label: starLabel, items: starItems });
+            list.push({ id: 'star', caption: 'Étoile', label: starLabel, items: starItems });
         }
 
         // Niveau planète : visible si un système stellaire est actif
         if (activeSystemId && planetItems.length > 0) {
-            list.push({ id: 'planet', label: planetLabel, items: planetItems });
+            list.push({ id: 'planet', caption: 'Corps céleste', label: planetLabel, items: planetItems });
         }
 
         // Niveau lune : visible si des lunes sont disponibles
         if (activeSystemId === 'solar' && moonDropItems.length > 0) {
-            list.push({ id: 'moon', label: moonLabel, items: moonDropItems });
+            list.push({ id: 'moon', caption: 'Lune', label: moonLabel, items: moonDropItems });
         }
 
         return list;
@@ -395,6 +400,7 @@ const NavigationMenu = memo(({
                     <React.Fragment key={seg.id}>
                         <div className={styles.navGroup}>
                             <NavSegment
+                                caption={seg.caption}
                                 label={seg.label}
                                 isOpen={openMenu === seg.id}
                                 onClick={() => toggleMenu(seg.id)}

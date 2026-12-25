@@ -11,7 +11,8 @@ import PickList from './PickList';
 import { TEXTURE_CREDIT } from '../engine/materials/textureManifest';
 
 const CREDIT_STYLE = {
-    position: 'absolute', left: 16, bottom: 10, margin: 0, fontSize: '0.7rem',
+    // au-dessus de la rangée du bas sur téléphone (variable posée par la feuille de la barre des vues)
+    position: 'absolute', left: 16, bottom: 'var(--scene-credit-bottom, 10px)', margin: 0, fontSize: '0.7rem',
     color: 'rgba(220, 230, 255, 0.5)', pointerEvents: 'none', zIndex: 2,
 };
 const OVERLAY_STYLE = {
