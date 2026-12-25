@@ -248,8 +248,10 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         else focusStarSystem(systemId);
     }, [selectedMilkyWay, focusStarSystem]);
 
-    const focusMoon = useCallback(async (moonName, _planetName) => {
+    /** toggle : rechoisir la lune sélectionnée la désélectionne (vue orbitale) ; false dans le catalogue. */
+    const focusMoon = useCallback(async (moonName, _planetName, { toggle = true } = {}) => {
         const isAlreadySelected = selectedMoon === moonName;
+        if (isAlreadySelected && !toggle) return;
 
         if (isAlreadySelected && focusOneMoon) {
             setSelectedMoon(null);

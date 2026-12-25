@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { MdInfo, MdInfoOutline } from 'react-icons/md';
 
@@ -66,6 +66,8 @@ export default function HomePage() {
     const selectedExternalGalaxy = infos?.bodyType === 'Galaxy' && infos?.id !== 'milkyway' ? infos : null;
     const orbitalGalaxyImage = selectedExternalGalaxy?.image ?? selectedExternalGalaxy?.orbitalImage ?? null;
     const isCatalog = viewMode === 'catalog';
+    // Catalogue : rechoisir la lune affichée ne la désélectionne pas (le carrousel resterait sans lune)
+    const focusMoonInCatalog = useCallback((moon, planet) => focusMoon(moon, planet, { toggle: false }), [focusMoon]);
     const shouldUseExternalGalaxyHero = !isCatalog && !!selectedExternalGalaxy && !!orbitalGalaxyImage;
 
     // Raccourcis clavier globaux
@@ -187,7 +189,7 @@ export default function HomePage() {
                     focusStarSystem={focusStarSystem}
                     focusOnSolarSystem={focusOnSolarSystem}
                     focusPlanet={focusPlanet}
-                    focusMoon={focusMoon}
+                    focusMoon={focusMoonInCatalog}
                 />
             )}
 
@@ -213,7 +215,7 @@ export default function HomePage() {
                 focusNeighborhood={focusNeighborhood}
                 focusPlanet={focusPlanet}
                 focusAsteroid={focusAsteroid}
-                focusMoon={focusMoon}
+                focusMoon={isCatalog ? focusMoonInCatalog : focusMoon}
                 setFocusSA={setFocusSA}
                 setFocusSolarSystem={setFocusSolarSystem}
                 setFocusOnPlanet={setFocusOnPlanet}

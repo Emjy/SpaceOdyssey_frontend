@@ -25,3 +25,20 @@ describe('useFocusManager : choix d’une étoile dans le menu', () => {
         expect(result.current.flyToSystemRequest.nonce).toBe(0);
     });
 });
+
+describe('useFocusManager : lune déjà choisie', () => {
+    test('vue orbitale : la rechoisir la désélectionne (comportement inchangé)', async () => {
+        const { result } = renderHook(() => useFocusManager([], [], systems));
+        await act(async () => { await result.current.focusMoon('mimas', 'Saturn'); });
+        expect(result.current.selectedMoon).toBe('mimas');
+        await act(async () => { await result.current.focusMoon('mimas', 'Saturn'); });
+        expect(result.current.selectedMoon).toBeNull();
+    });
+
+    test('catalogue (toggle: false) : la rechoisir ne change rien', async () => {
+        const { result } = renderHook(() => useFocusManager([], [], systems));
+        await act(async () => { await result.current.focusMoon('mimas', 'Saturn'); });
+        await act(async () => { await result.current.focusMoon('mimas', 'Saturn', { toggle: false }); });
+        expect(result.current.selectedMoon).toBe('mimas');
+    });
+});
