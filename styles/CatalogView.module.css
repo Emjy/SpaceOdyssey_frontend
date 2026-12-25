@@ -119,6 +119,8 @@
     flex: 1;
     min-height: 0;
     overflow: visible;
+    /* Les voisins géants (Jupiter à l'échelle) ne débordent plus sur l'en-tête ni le bas de page */
+    clip-path: inset(0 -100vw);
 }
 
 .carouselItem {
@@ -308,9 +310,26 @@
     min-height: 0;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 980px) {
+    /* L'en-tête mobile (fil d'Ariane + choix de vue) a une hauteur variable */
     .overlay {
-        padding: 52px 16px 12px;
+        padding-top: calc(var(--top-chrome-h, 52px) + 8px);
+    }
+
+    /* Le bouton d'information occupe le coin inférieur droit */
+    .carouselScale {
+        right: auto;
+        left: 0;
+    }
+}
+
+@media (max-width: 720px) {
+    .sortControls {
+        margin-left: 0;
+    }
+
+    .overlay {
+        padding: calc(var(--top-chrome-h, 52px) + 8px) 16px 12px;
     }
 
     .carouselStage {
@@ -325,9 +344,11 @@
         min-height: calc(min(42vh, 300px) + 6rem);
     }
 
+    /* Portrait : l'échelle monte en haut de la scène, libre, au lieu de recouvrir la légende */
     .carouselScale {
-        right: 4px;
-        bottom: -4px;
+        left: 4px;
+        top: 0;
+        bottom: auto;
         min-width: 120px;
         padding: 8px 10px;
     }
@@ -730,4 +751,32 @@
 .bodyCanvas {
     filter: drop-shadow(0 8px 18px rgba(0,0,0,0.38));
     transition: width 720ms ease-out, height 720ms ease-out;
+}
+
+/* Écrans très bas (téléphone en paysage) : légende réduite, le détail reste dans la fiche */
+@media (max-height: 520px) {
+    .carouselMeta {
+        display: none;
+    }
+
+    .carouselShell {
+        padding-top: 0;
+    }
+
+    .carouselCaption {
+        gap: 2px;
+        min-height: 0;
+    }
+
+    .carouselInfo {
+        min-height: 0;
+    }
+
+    /* Échelle en haut à droite : le bas est pris par les noms et le bouton d'information */
+    .carouselScale {
+        top: 0;
+        bottom: auto;
+        left: auto;
+        right: 0;
+    }
 }

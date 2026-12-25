@@ -116,9 +116,23 @@ const NavigationMenu = memo(({
     focusAsteroid,
     focusMoon,
     setSelectedMilkyWay,
+    modeTabs = null,
 }) => {
     const [openMenu, setOpenMenu] = useState(null);
     const navRef = useRef(null);
+
+    // Hauteur occupée en haut de l'écran (fil d'Ariane, plus le choix de vue sur mobile) :
+    // le catalogue s'en sert pour ne pas passer dessous (variable CSS --top-chrome-h).
+    useEffect(() => {
+        const el = navRef.current;
+        if (!el || typeof ResizeObserver === 'undefined') return undefined;
+        const root = document.documentElement;
+        const sync = () => root.style.setProperty('--top-chrome-h', `${Math.round(el.getBoundingClientRect().bottom)}px`);
+        const observer = new ResizeObserver(sync);
+        observer.observe(el);
+        sync();
+        return () => { observer.disconnect(); root.style.removeProperty('--top-chrome-h'); };
+    }, []);
 
     // Lunes filtrées (sans les lunes "S/...")
     const moonItems = useMemo(
@@ -364,6 +378,8 @@ const NavigationMenu = memo(({
                     </React.Fragment>
                 ))}
             </nav>
+            {/* Sur mobile, le choix de vue passe sous le fil d'Ariane au lieu de le recouvrir */}
+            {modeTabs && <div className={styles.modeTabsInline}>{modeTabs}</div>}
         </div>
     );
 });

@@ -5,11 +5,12 @@ import styles from '../../styles/CatalogView.module.css';
 import { getMoonStubsFromPlanet, fetchBody } from '../../lib/solarApi';
 import { GALAXIES, isGalaxyOverviewSelection } from '../../data/galaxies';
 import { SOLAR_COLORS, VISUAL_TYPE_LABELS, getBodyVisual } from './visuals';
-import { safeSize, formatGalaxyAngularSize, formatGalaxyStarCount, formatGalaxySizeKly, formatGalaxyDistance, getPlanetRelativeScale, getMoonRelativeScale } from './scale';
+import { safeSize, formatGalaxyAngularSize, formatGalaxyStarCount, formatGalaxySizeKly, formatGalaxyDistance, getPlanetRelativeScale, getMoonRelativeScale, getFocusDiameter } from './scale';
 import CarouselRow from './CarouselRow';
 import BodyVisual from './BodyVisual';
 import GalaxyVisual from './GalaxyVisual';
 import StarsLevel from './StarsLevel';
+import useViewportSize from '../../hooks/useViewportSize';
 
 // ── Composant principal ───────────────────────────────────────────────────
 
@@ -42,6 +43,11 @@ export default function CatalogView({
         mq.addEventListener('change', handler);
         return () => mq.removeEventListener('change', handler);
     }, []);
+    // Taille de la fenêtre : le corps centré doit tenir dans un téléphone (paysage ou portrait).
+    const viewport = useViewportSize();
+    const planetFocus = getFocusDiameter(280, viewport);
+    const moonFocus = getFocusDiameter(250, viewport);
+    const galaxyFocus = getFocusDiameter(isMobile ? 200 : 360, viewport);
 
     const [level, setLevel]               = useState('galaxies');
     const [activeSystemId, setActiveSystemId] = useState(null);
@@ -373,8 +379,8 @@ export default function CatalogView({
                         onSelect={goGalaxy}
                         shellClassName={styles.galaxyCarouselShell}
                         getPhysicalDiameterKm={(galaxy) => galaxy?.id === 'milkyway' ? 946073047258080 : 2081172703967776}
-                        focusDiameter={isMobile ? 200 : 360}
-                        getRenderedSize={() => isMobile ? 200 : 360}
+                        focusDiameter={galaxyFocus}
+                        getRenderedSize={() => galaxyFocus}
                         renderItem={(galaxy, { isCentered }) => (
                             <>
                                 <div className={styles.carouselCaption}>
@@ -459,14 +465,14 @@ export default function CatalogView({
                             if (!ringData) return renderedSize;
                             return (renderedSize * ringData.outerScale) + 36;
                         }}
-                        focusDiameter={280}
+                        focusDiameter={planetFocus}
                         edgeGap={72}
                         getRenderedSize={(planet, centeredKey, ctx) => {
                             const relativeScale = getPlanetRelativeScale(planet, centeredKey, sortedPlanets);
                             const distance = ctx?.distanceFromCenter ?? 0;
-                            if (distance === 0) return 280;
+                            if (distance === 0) return planetFocus;
                             const falloff = distance === 1 ? 1 : distance === 2 ? 0.88 : 0.74;
-                            return safeSize(280 * relativeScale * falloff, 280);
+                            return safeSize(planetFocus * relativeScale * falloff, planetFocus);
                         }}
                         renderItem={(planet, { isCentered, renderedSize }) => {
                             const name = planet.name ?? planet.englishName ?? planet.id;
@@ -531,13 +537,13 @@ export default function CatalogView({
                             getPhysicalDiameterKm={(moon) => (
                                 Number.isFinite(moon?.meanRadius) ? moon.meanRadius * 2 : null
                             )}
-                            focusDiameter={250}
+                            focusDiameter={moonFocus}
                             getRenderedSize={(moon, centeredKey, ctx) => {
                                 const relativeScale = getMoonRelativeScale(moon, centeredKey, visibleMoonsDetailed);
                                 const distance = ctx?.distanceFromCenter ?? 0;
-                                if (distance === 0) return 250;
+                                if (distance === 0) return moonFocus;
                                 const falloff = distance === 1 ? 1 : distance === 2 ? 0.88 : 0.74;
-                                return safeSize(250 * relativeScale * falloff, 250);
+                                return safeSize(moonFocus * relativeScale * falloff, moonFocus);
                             }}
                             renderItem={(moon, { isCentered, renderedSize }) => {
                                 const mName = moon.englishName ?? moon.name ?? moon.id;
