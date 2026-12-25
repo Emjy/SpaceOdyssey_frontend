@@ -88,6 +88,10 @@
     -webkit-backdrop-filter: none;
 }
 
+.modeTabsInline {
+    pointer-events: auto;
+}
+
 .modeTabsShell {
     position: absolute;
     top: 18px;
@@ -671,8 +675,44 @@
 }
 
 @media screen and (max-width: 980px) {
-    .modeTabsShell {
+    /* Fil d'Ariane sur toute la largeur (sauf le bouton réglages), choix de vue en dessous */
+    .topNavShell {
         top: 12px;
+        left: 12px;
+        right: 64px;
+        width: auto;
+        min-width: 0;
+        gap: 6px;
+    }
+
+    .topNav {
+        gap: 4px;
+        padding: 6px 10px;
+    }
+
+    .navTrigger {
+        font-size: 0.86rem;
+    }
+
+    .navTriggerLabel {
+        max-width: 132px;
+    }
+
+    /* Menus déroulants : largeur du bandeau, jamais hors de l'écran */
+    .topNav {
+        align-self: stretch;
+    }
+
+    .navGroup {
+        position: static;
+    }
+
+    .navDropdown {
+        left: 0;
+        right: 0;
+        min-width: 0;
+        top: calc(100% + 8px);
+        max-height: min(420px, 60dvh);
     }
 
     .modeTabs {

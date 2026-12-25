@@ -13,10 +13,13 @@ import NavigationMenu   from './NavigationMenu';
 import Informations     from './Informations';
 import CatalogView      from './catalog/CatalogView';
 import InfinityLoader   from './InfinityLoader';
+import useMediaQuery from '../hooks/useMediaQuery';
 
 const SpaceScene = dynamic(() => import('./SpaceScene'), { ssr: false });
 
 export default function HomePage() {
+    // Petit écran : le choix de vue passe sous le fil d'Ariane (rendu par NavigationMenu).
+    const compactHeader = useMediaQuery('(max-width: 980px)');
     const [mobileInfoOpen, setMobileInfoOpen] = useState(false);
     const [resetViewNonce, setResetViewNonce] = useState(0);
     const [topDownNonce, setTopDownNonce] = useState(0);
@@ -107,26 +110,28 @@ export default function HomePage() {
         setSettingsOpen(false);
     };
 
+    const modeTabs = (
+        <div className={styles.modeTabs}>
+            <button
+                type="button"
+                className={`${styles.modeTab} ${!isCatalog ? styles.modeTabActive : ''}`}
+                onClick={() => setViewMode('orbital')}
+            >
+                Vue orbitale
+            </button>
+            <button
+                type="button"
+                className={`${styles.modeTab} ${isCatalog ? styles.modeTabActive : ''}`}
+                onClick={() => setViewMode('catalog')}
+            >
+                Catalogue
+            </button>
+        </div>
+    );
+
     return (
         <div className={`${styles.pageBackground} ${isCatalog ? styles.pageBackgroundCatalog : styles.pageBackgroundOrbital}`}>
-            <div className={styles.modeTabsShell}>
-                <div className={styles.modeTabs}>
-                    <button
-                        type="button"
-                        className={`${styles.modeTab} ${!isCatalog ? styles.modeTabActive : ''}`}
-                        onClick={() => setViewMode('orbital')}
-                    >
-                        Vue orbitale
-                    </button>
-                    <button
-                        type="button"
-                        className={`${styles.modeTab} ${isCatalog ? styles.modeTabActive : ''}`}
-                        onClick={() => setViewMode('catalog')}
-                    >
-                        Catalogue
-                    </button>
-                </div>
-            </div>
+            {!compactHeader && <div className={styles.modeTabsShell}>{modeTabs}</div>}
 
             {/* Scène 3D — toujours montée, masquée en mode catalogue */}
             <div
@@ -226,6 +231,7 @@ export default function HomePage() {
                 setSelectedAsteroid={setSelectedAsteroid}
                 setMoons={setMoons}
                 bodyCount={planets.length + asteroids.length}
+                modeTabs={compactHeader ? modeTabs : null}
                 currentView={selectedSolarSystem || 'Soleil'}
                 currentTarget={selectedPlanet || selectedAsteroid || selectedMoon || '—'}
             />

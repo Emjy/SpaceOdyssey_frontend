@@ -111,3 +111,15 @@ export function getAdaptivePairGap(sizeA, sizeB, baseGap) {
     void sizeB;
     return baseGap;
 }
+
+/**
+ * Diamètre du corps centré du carrousel, réduit pour tenir dans les petits écrans
+ * (téléphone en paysage : la hauteur ; en portrait : la largeur). Inchangé sur ordinateur.
+ * @param {number} base diamètre prévu sur ordinateur (px)
+ * @param {{ width: number, height: number }} viewport taille de la fenêtre (px CSS)
+ */
+export function getFocusDiameter(base, { width, height }) {
+    // la légende et l'en-tête prennent ~275 px de hauteur
+    const available = Math.min(height * 0.45, height - 275, width * 0.62);
+    return Math.round(Math.max(110, Math.min(base, available)));
+}
