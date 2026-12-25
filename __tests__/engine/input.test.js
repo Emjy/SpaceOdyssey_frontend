@@ -23,8 +23,9 @@ function setup() {
     const onHover = jest.fn();
     const onGalaxyDrag = jest.fn();
     const onZoom = jest.fn();
-    const input = new PointerInput(element, { getObjects: () => [mesh], camera, onHover, onClick, onGalaxyDrag, onZoom });
-    return { element, input, onClick, onHover, onGalaxyDrag, onZoom };
+    const clock = { t: 0 };
+    const input = new PointerInput(element, { getObjects: () => [mesh], camera, onHover, onClick, onGalaxyDrag, onZoom, now: () => clock.t });
+    return { element, input, onClick, onHover, onGalaxyDrag, onZoom, clock };
 }
 
 describe('PointerInput', () => {
@@ -86,8 +87,9 @@ describe('PointerInput', () => {
     });
 
     test('pavé tactile : petits deltas → pas proportionnels, deltaY nul ignoré, cran plafonné', () => {
-        const { element, input, onZoom } = setup();
+        const { element, input, onZoom, clock } = setup();
         const wheel = (deltaY, deltaMode = 0) => {
+            clock.t += 1000;
             const e = new Event('wheel', { cancelable: true });
             Object.assign(e, { clientX: 400, clientY: 300, deltaY, deltaMode });
             element.dispatchEvent(e);
@@ -100,6 +102,37 @@ describe('PointerInput', () => {
         expect(onZoom).toHaveBeenLastCalledWith(0, 0, -1);
         wheel(3, 1); // en lignes
         expect(onZoom).toHaveBeenLastCalledWith(0, 0, 0.48);
+        input.dispose();
+    });
+
+    test('rafale (pavé tactile, molette rapide) : au plus un cran toutes les 100 ms', () => {
+        const { element, input, onZoom, clock } = setup();
+        const wheel = (deltaY) => {
+            const e = new Event('wheel', { cancelable: true });
+            Object.assign(e, { clientX: 400, clientY: 300, deltaY });
+            element.dispatchEvent(e);
+        };
+        const total = () => onZoom.mock.calls.reduce((sum, c) => sum + Math.abs(c[2]), 0);
+        for (let i = 0; i < 30; i++) { clock.t += 5; wheel(60); } // 150 ms, 18 crans demandés
+        expect(total()).toBeLessThanOrEqual(1 + 1.5 + 1e-9); // réserve d'un cran + 1,5 cran regagné
+        expect(total()).toBeGreaterThan(2);
+        clock.t += 1000;
+        onZoom.mockClear();
+        wheel(100); // un cran isolé passe en entier
+        expect(onZoom).toHaveBeenLastCalledWith(0, 0, 1);
+        input.dispose();
+    });
+
+    test('pincement : adouci (40 px de rapprochement ≈ un cran)', () => {
+        const { element, input, onZoom } = setup();
+        const touch = (type, d) => {
+            const e = new Event(type, { cancelable: true });
+            e.touches = [{ clientX: 400 - d / 2, clientY: 300 }, { clientX: 400 + d / 2, clientY: 300 }];
+            element.dispatchEvent(e);
+        };
+        touch('touchstart', 200);
+        touch('touchmove', 160);
+        expect(onZoom.mock.calls.at(-1)[2]).toBeCloseTo(1, 5);
         input.dispose();
     });
 

@@ -147,6 +147,17 @@ const NavigationMenu = memo(({
         return () => { observer.disconnect(); root.style.removeProperty('--top-chrome-h'); };
     }, []);
 
+    // Hauteur réellement visible (clavier ouvert sur téléphone) : borne les menus déroulants (--vv-h)
+    useEffect(() => {
+        const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+        if (!vv) return undefined;
+        const root = document.documentElement;
+        const sync = () => root.style.setProperty('--vv-h', `${Math.round(vv.height)}px`);
+        vv.addEventListener('resize', sync);
+        sync();
+        return () => { vv.removeEventListener('resize', sync); root.style.removeProperty('--vv-h'); };
+    }, []);
+
     // Lunes filtrées (sans les lunes "S/...")
     const moonItems = useMemo(
         () => moons.filter((item) => !item.name?.startsWith('S/')),

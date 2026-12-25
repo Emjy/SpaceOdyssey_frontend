@@ -3,12 +3,12 @@ import { DEFAULT_CAM_DIST, SOLAR_SYSTEM_DEFAULT_POSITION, SOLAR_SYSTEM_INTRO_POS
 import { getObjectRenderRadius, getDistanceForScreenFraction } from '../scale/screenFraction';
 
 export const MAX_DIST_SOLAR = 180;
-const ZOOM_STEP = 0.06;
+const ZOOM_STEP = 0.045;
 
 // Voie lactée (1 unité = 1 al) : de 0,5 al d'une étoile à la galaxie entière.
 export const MIN_DIST_MILKYWAY = 0.5;
 export const MAX_DIST_MILKYWAY = 150000;
-export const ZOOM_STEP_MILKYWAY = 0.15;
+export const ZOOM_STEP_MILKYWAY = 0.12;
 const GALACTIC_CENTER = new THREE.Vector3(26000, 0, 0);
 
 const FIT_ASPECT = 1.6;

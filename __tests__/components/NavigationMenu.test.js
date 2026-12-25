@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act } from 'react';
 import NavigationMenu from '../../components/NavigationMenu';
 
 const noop = () => {};
@@ -68,5 +69,18 @@ describe('NavigationMenu', () => {
     test('dans la Voie lactée : invite « Choisir une étoile »', () => {
         renderMenu();
         expect(screen.getByRole('button', { name: 'Étoile : Choisir une étoile' })).toBeTruthy();
+    });
+
+    test('clavier ouvert (iPhone) : la hauteur visible est publiée pour borner les menus déroulants', () => {
+        const listeners = {};
+        window.visualViewport = { height: 412, addEventListener: (t, f) => { listeners[t] = f; }, removeEventListener: jest.fn() };
+        const { unmount } = renderMenu();
+        expect(document.documentElement.style.getPropertyValue('--vv-h')).toBe('412px');
+        window.visualViewport.height = 300;
+        act(() => listeners.resize());
+        expect(document.documentElement.style.getPropertyValue('--vv-h')).toBe('300px');
+        unmount();
+        expect(document.documentElement.style.getPropertyValue('--vv-h')).toBe('');
+        delete window.visualViewport;
     });
 });

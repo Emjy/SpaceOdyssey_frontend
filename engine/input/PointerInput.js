@@ -8,6 +8,11 @@ import * as THREE from 'three';
 const MOUSE_SLOP_PX = 3; // au-delà, un appui devient un glisser
 const TOUCH_SLOP_PX = 8; // un doigt tremble
 const WHEEL_NOTCH_PX = 100;
+// Débit de zoom plafonné : un cran toutes les 100 ms au plus (pavés tactiles et molettes rapides
+// envoient des dizaines d'événements par seconde), avec une réserve d'un cran pour un cran isolé.
+const ZOOM_REFILL_MS = 100;
+const ZOOM_BUDGET_MAX = 1;
+const PINCH_PX_PER_STEP = 40;
 const LINE_PX = 16;
 const PAGE_PX = 800;
 
@@ -18,11 +23,11 @@ export class PointerInput {
      *           onHover: (hit: object|null, pos: {x:number,y:number}|null) => void,
      *           onClick: (userData: object, hit: object) => void, onGalaxyDrag: (dx: number) => void,
      *           onZoom: (ndcX: number, ndcY: number, sign: number) => void,
-     *           onInteract?: () => void,
+     *           onInteract?: () => void, now?: () => number,
      *           onPointerClick?: (pos: {x:number,y:number}, hit: object|null) => boolean }} options
      *   onPointerClick : appelé à chaque clic (px CSS) ; renvoie true s'il a traité le clic.
      */
-    constructor(element, { getObjects, camera, onHover, onClick, onGalaxyDrag, onZoom, onInteract = () => {}, onPointerClick = () => false }) {
+    constructor(element, { getObjects, camera, onHover, onClick, onGalaxyDrag, onZoom, onInteract = () => {}, onPointerClick = () => false, now = () => performance.now() }) {
         this.element = element;
         this.getObjects = getObjects;
         this.camera = camera;
@@ -34,6 +39,9 @@ export class PointerInput {
         this.slop = MOUSE_SLOP_PX;
         this.dragLastX = null;
         this.pinchDist = 0;
+        this.now = now;
+        this.zoomBudget = ZOOM_BUDGET_MAX;
+        this.zoomBudgetAt = now();
         element.style.cursor = 'grab';
 
         this.handlers = {
@@ -134,7 +142,18 @@ export class PointerInput {
         // pas proportionnel au défilement (pavé tactile), un cran de molette (≈ 100 px) = 1
         const px = e.deltaY * (e.deltaMode === 1 ? LINE_PX : e.deltaMode === 2 ? PAGE_PX : 1);
         if (!px) return;
-        this.cb.onZoom(x, y, Math.max(-1, Math.min(1, px / WHEEL_NOTCH_PX)));
+        this.zoom(x, y, Math.max(-1, Math.min(1, px / WHEEL_NOTCH_PX)));
+    }
+
+    /** Transmet un pas de zoom dans la limite du débit autorisé. */
+    zoom(x, y, step) {
+        const t = this.now();
+        this.zoomBudget = Math.min(ZOOM_BUDGET_MAX, this.zoomBudget + (t - this.zoomBudgetAt) / ZOOM_REFILL_MS);
+        this.zoomBudgetAt = t;
+        const allowed = Math.sign(step) * Math.min(Math.abs(step), this.zoomBudget);
+        if (Math.abs(allowed) < 1e-3) return;
+        this.zoomBudget -= Math.abs(allowed);
+        this.cb.onZoom(x, y, allowed);
     }
 
     onTouchStart(e) {
@@ -150,7 +169,7 @@ export class PointerInput {
         const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
         const [x, y] = this.toNdc((e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2);
         // doigts qui se rapprochent = zoom avant
-        this.cb.onZoom(x, y, (this.pinchDist - d) * 0.04);
+        this.zoom(x, y, (this.pinchDist - d) / PINCH_PX_PER_STEP);
         this.pinchDist = d;
     }
 
