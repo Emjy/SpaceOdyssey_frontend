@@ -5,7 +5,7 @@ Statut : approche et design validés par l'utilisateur (« un seul espace »)
 
 Ce document est autonome : il est écrit pour être repris dans une autre session ou un autre
 compte, sans accès à la conversation d'origine. Le plan d'exécution est
-`docs/superpowers/plans/2026-12-25-galaxie-complete.md`.
+`docs/superpowers/plans/2026-12-25-galaxie-complete.md` (même branche).
 
 ## Intention
 
@@ -290,8 +290,8 @@ les étoiles « qui jaillissent » et « flottantes » de `GalaxyWorld`, la rota
   sous 0,5 % ; 01 (Voie lactée) et 12 (voisinage) changent par conception — les vérifier à l'œil et
   capturer une nouvelle référence. Ajouter des scènes : vue d'ensemble, par la tranche, zoom près
   du Soleil (HYG visibles), liste de choix multiples ouverte. Les données de test du parcours
-  (`scripts/bench/fixtures.mjs`) doivent recevoir des coordonnées `galactic` et `distanceLy`
-  plausibles pour que des systèmes apparaissent.
+  (`scripts/bench/fixtures.mjs`) ont déjà `ra`, `dec` et `sy_dist` (systèmes entre ~30 et
+  ~1 700 al) : vérifier que des systèmes apparaissent dans l'espace.
 - **Bench** (`npm run bench -- --port <p> --runs 3 --compare scripts/bench/out/reference.json`) :
   pas plus de +10 % sur `tCanvasMs` (référence 1 668 ms) ; la mémoire peut augmenter, à justifier
   (ordre de grandeur attendu : quelques dizaines de Mo pour les étoiles et textures).
