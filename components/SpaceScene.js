@@ -6,7 +6,7 @@ import { EXTRA_STAR_SYSTEMS } from '../data/starSystems';
 import { useMoonBodies } from '../hooks/useMoonBodies';
 import useNeighborhoodData from '../hooks/useNeighborhoodData';
 import NeighborhoodPanel from './NeighborhoodPanel';
-import MilkyWayControls from './MilkyWayControls';
+import ViewToolbar from './ViewToolbar';
 import PickList from './PickList';
 import { TEXTURE_CREDIT } from '../engine/materials/textureManifest';
 
@@ -45,6 +45,8 @@ const TOOLTIP_STYLE = {
 // et relancerait la reconstruction côté moteur.
 const NO_ITEMS = Object.freeze([]);
 
+const NO_FLIGHT = { id: null, nonce: 0 };
+
 /** Exécute `command(arg)` quand `nonce` change après le montage (jamais au montage). */
 function useNonceCommand(engineRef, nonce, command, arg) {
     const lastRef = useRef(nonce);
@@ -81,9 +83,12 @@ export default function SpaceScene({
     paused = false,
     focusStarNonce = 0,
     showHZ = true,
+    onSystemView,
+    onToggleHZ,
     topDownNonce = 0,
     sideViewNonce = 0,
     flyNeighborhoodNonce = 0,
+    flyToSystemRequest = NO_FLIGHT,
 }) {
     const mountRef = useRef(null);
     const overlayRef = useRef(null);
@@ -190,6 +195,14 @@ export default function SpaceScene({
     useNonceCommand(engineRef, sideViewNonce, 'sideView');
     useNonceCommand(engineRef, focusStarNonce, 'focusStar');
     useNonceCommand(engineRef, flyNeighborhoodNonce, 'flyToView', 'neighborhood');
+    // étoile choisie au menu : vol puis plongée ; sans position connue, ouverture directe
+    const lastFlightRef = useRef(flyToSystemRequest.nonce);
+    useEffect(() => {
+        const { id, nonce } = flyToSystemRequest;
+        if (nonce === lastFlightRef.current) return;
+        lastFlightRef.current = nonce;
+        if (nonce > 0 && engineRef.current && !engineRef.current.goToSystem(id)) callbacksRef.current.focusStarSystem?.(id);
+    }, [flyToSystemRequest]);
 
     return (
         <div style={{ position: 'absolute', inset: 0, background: '#000' }}>
@@ -209,13 +222,16 @@ export default function SpaceScene({
                         traveling={traveling}
                         travelRef={travelRef}
                     />
-                    <MilkyWayControls onView={(name) => { setArrival(null); engineRef.current?.flyToView(name); }} />
+                    <ViewToolbar context="milkyway" onView={(name) => { setArrival(null); engineRef.current?.flyToView(name); }} />
                     <PickList
                         list={pickList}
                         onChoose={(id) => engineRef.current?.choosePick(id)}
                         onClose={() => engineRef.current?.closePickList()}
                     />
                 </>
+            )}
+            {activeSystem != null && (
+                <ViewToolbar context="system" onView={onSystemView} showHZ={showHZ} onToggleHZ={onToggleHZ} />
             )}
         </div>
     );

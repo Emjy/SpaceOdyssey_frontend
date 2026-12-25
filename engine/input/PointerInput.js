@@ -5,6 +5,12 @@ import * as THREE from 'three';
  * sans déplacement, comme l'original), glisser horizontal (rotation de la galaxie),
  * molette et pincement (zoom). Gère aussi le curseur.
  */
+const MOUSE_SLOP_PX = 3; // au-delà, un appui devient un glisser
+const TOUCH_SLOP_PX = 8; // un doigt tremble
+const WHEEL_NOTCH_PX = 100;
+const LINE_PX = 16;
+const PAGE_PX = 800;
+
 export class PointerInput {
     /**
      * @param {HTMLElement} element
@@ -25,6 +31,7 @@ export class PointerInput {
         this.ndc = new THREE.Vector2();
         this.down = false;
         this.moved = false;
+        this.slop = MOUSE_SLOP_PX;
         this.dragLastX = null;
         this.pinchDist = 0;
         element.style.cursor = 'grab';
@@ -74,7 +81,8 @@ export class PointerInput {
     }
 
     onDown(e) {
-        this.down = true;
+        this.down = e.button == null || e.button === 0; // clic droit ou milieu : jamais une sélection
+        this.slop = e.pointerType === 'touch' ? TOUCH_SLOP_PX : MOUSE_SLOP_PX;
         this.moved = false;
         this.downX = e.clientX;
         this.downY = e.clientY;
@@ -85,7 +93,7 @@ export class PointerInput {
 
     onMove(e) {
         if (this.down) {
-            if (e.clientX !== this.downX || e.clientY !== this.downY) this.moved = true;
+            if (Math.hypot(e.clientX - this.downX, e.clientY - this.downY) > this.slop) this.moved = true;
             return;
         }
         const rect = this.element.getBoundingClientRect();
@@ -123,7 +131,10 @@ export class PointerInput {
         e.preventDefault();
         this.cb.onInteract();
         const [x, y] = this.toNdc(e.clientX, e.clientY);
-        this.cb.onZoom(x, y, e.deltaY > 0 ? 1 : -1);
+        // pas proportionnel au défilement (pavé tactile), un cran de molette (≈ 100 px) = 1
+        const px = e.deltaY * (e.deltaMode === 1 ? LINE_PX : e.deltaMode === 2 ? PAGE_PX : 1);
+        if (!px) return;
+        this.cb.onZoom(x, y, Math.max(-1, Math.min(1, px / WHEEL_NOTCH_PX)));
     }
 
     onTouchStart(e) {

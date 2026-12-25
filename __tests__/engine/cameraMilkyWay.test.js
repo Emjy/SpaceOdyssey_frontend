@@ -66,6 +66,22 @@ describe('CameraRig : mode Voie lactée', () => {
         expect(rig.presetTarget('milkyway-neighborhood').position.toArray()).toEqual([18, 12, 24]);
     });
 
+    test('écran en portrait : depuis la vue d’ensemble, le zoom avant et arrière fonctionne', () => {
+        const { rig, camera } = makeRig();
+        camera.aspect = 390 / 844;
+        rig.preset('milkyway-overview');
+        const d0 = rig.distance();
+        expect(rig.zoomAt(0, 0, -1, { mode: 'milkyway', free: true })).toBe(true);
+        expect(rig.distance()).toBeLessThan(d0);
+        expect(rig.zoomAt(0, 0, 1, { mode: 'milkyway', free: true })).toBe(true);
+        expect(rig.distance()).toBeCloseTo(d0 * 0.85 * 1.15, 0);
+    });
+
+    test('plan lointain : la galaxie entière reste visible même tout près d’une étoile', () => {
+        expect(clipPlanesFor(30).far).toBeGreaterThanOrEqual(200000);
+        expect(clipPlanesFor(0.5).far).toBeGreaterThanOrEqual(200000);
+    });
+
     test('plans de coupe adaptés aux extrêmes', () => {
         expect(clipPlanesFor(0.5).near).toBeLessThanOrEqual(0.0005);
         expect(clipPlanesFor(150000).far).toBeGreaterThanOrEqual(600000 * 0.9);

@@ -19,6 +19,7 @@ jest.mock('../../engine/SpaceEngine', () => ({
             travelTo: jest.fn(() => true),
             flyToView: jest.fn(() => true),
             choosePick: jest.fn(() => true),
+            goToSystem: jest.fn(() => true),
             closePickList: jest.fn(),
             getNeighborhoodStar: jest.fn((id) => ({ id, name: 'Sirius', spect: 'A1V', distanceLy: 8.6 })),
             dispose: jest.fn(() => { engine.disposed = true; }),
@@ -156,6 +157,21 @@ describe('SpaceScene', () => {
         expect(engine.flyToView).toHaveBeenLastCalledWith('neighborhood');
     });
 
+    test('étoile choisie au menu depuis la Voie lactée → vol (goToSystem)', () => {
+        const { rerender } = render(<SpaceScene {...baseProps} selectedMilkyWay={null} flyToSystemRequest={{ id: null, nonce: 0 }} />);
+        const engine = instances.at(-1);
+        rerender(<SpaceScene {...baseProps} selectedMilkyWay={null} flyToSystemRequest={{ id: 'exo_a', nonce: 1 }} />);
+        expect(engine.goToSystem).toHaveBeenCalledWith('exo_a');
+    });
+
+    test('étoile sans position (vol impossible) → ouverture directe', () => {
+        const { rerender } = render(<SpaceScene {...baseProps} selectedMilkyWay={null} />);
+        const engine = instances.at(-1);
+        engine.goToSystem.mockReturnValue(false);
+        rerender(<SpaceScene {...baseProps} selectedMilkyWay={null} flyToSystemRequest={{ id: 'exo_x', nonce: 1 }} />);
+        expect(baseProps.focusStarSystem).toHaveBeenCalledWith('exo_x');
+    });
+
     test('liste de choix : affichée sur l\'événement, un choix appelle choosePick', () => {
         render(<SpaceScene {...baseProps} selectedMilkyWay={null} />);
         const engine = instances.at(-1);
@@ -168,9 +184,15 @@ describe('SpaceScene', () => {
         expect(screen.queryByRole('listbox')).toBeNull();
     });
 
-    test('pas de boutons de vue dans un système', () => {
-        render(<SpaceScene {...baseProps} />);
+    test('dans un système : vues du système (remontées à la page) et zone habitable', () => {
+        const onSystemView = jest.fn();
+        const onToggleHZ = jest.fn();
+        render(<SpaceScene {...baseProps} onSystemView={onSystemView} onToggleHZ={onToggleHZ} />);
         expect(screen.queryByRole('button', { name: 'Par la tranche' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Vue du dessus' }));
+        expect(onSystemView).toHaveBeenCalledWith('top');
+        fireEvent.click(screen.getByRole('button', { name: 'Zone habitable' }));
+        expect(onToggleHZ).toHaveBeenCalled();
     });
 
     test('sans planètes ni astéroïdes en props : un nouveau rendu ne renvoie pas de nouvelles données au moteur', () => {

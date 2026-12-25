@@ -238,6 +238,16 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         setInfos(extraStarObjects[systemId] ?? SPECIAL_OBJECTS.soleil);
     }, [starSystemMilkyWayKey, extraStarObjects]);
 
+    /**
+     * Étoile choisie au menu : depuis la Voie lactée, la caméra y vole puis plonge (le système s'ouvre
+     * à l'arrivée, par l'événement select du moteur) ; ailleurs, ouverture directe.
+     */
+    const [flyToSystemRequest, setFlyToSystemRequest] = useState({ id: null, nonce: 0 });
+    const flyToStarSystem = useCallback((systemId) => {
+        if (selectedMilkyWay == null) setFlyToSystemRequest((r) => ({ id: systemId, nonce: r.nonce + 1 }));
+        else focusStarSystem(systemId);
+    }, [selectedMilkyWay, focusStarSystem]);
+
     const focusMoon = useCallback(async (moonName, _planetName) => {
         const isAlreadySelected = selectedMoon === moonName;
 
@@ -279,6 +289,8 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         focusMilkyWay,
         focusNeighborhood,
         flyNeighborhoodNonce,
+        flyToStarSystem,
+        flyToSystemRequest,
         focusCatalogGalaxy,
         patchGalaxyInfos,
         focusSagittarusA,

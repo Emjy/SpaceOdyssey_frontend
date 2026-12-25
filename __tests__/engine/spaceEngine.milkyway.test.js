@@ -111,6 +111,51 @@ describe('SpaceEngine : un seul espace (Voie lactée)', () => {
         engine.dispose();
     });
 
+    test('système visité, puis galaxie externe, puis retour : vue d\'ensemble (pas près de l\'ancien système)', () => {
+        const { engine, advance } = makeEngine();
+        const systems = makeSystems(3);
+        engine.setData({ starSystems: systems });
+        engine.setView({ system: systems[2].id });
+        advance(16);
+        engine.setView({ system: null, externalGalaxy: { id: 'm31', name: 'Andromède' } });
+        advance(100);
+        engine.setView({ externalGalaxy: null });
+        advance(100);
+        expect(engine.controls.target.toArray()).toEqual([26000, 0, 0]);
+        engine.dispose();
+    });
+
+    test('vol vers une étoile interrompu par une galaxie externe : rien ne s\'ouvre au retour', () => {
+        const { engine, advance } = makeEngine();
+        const selects = [];
+        engine.on('select', (e) => selects.push(e));
+        engine.setData({ neighborhood: { stars: [{ id: 'hyg:1', name: 'Sirius', x: 8.6, y: 0, z: 0, mag: -1.4, absmag: 1.4, ci: 0, dist: 8.6 }] } });
+        expect(engine.travelTo('hyg:1')).toBe(true);
+        advance(100);
+        engine.setView({ externalGalaxy: { id: 'm31', name: 'Andromède' } });
+        expect(engine.travel.active).toBe(false);
+        advance(100);
+        engine.setView({ externalGalaxy: null });
+        advance(5000, 10);
+        expect(selects).toEqual([]);
+        engine.dispose();
+    });
+
+    test('clic sur une étoile proche devant un système lointain : on va à l\'étoile', () => {
+        const { engine } = makeEngine();
+        const far = { ...makeSystems(1)[0], id: 'exo_far', galactic: { x: 1500, y: 0, z: 0 }, distanceLy: 1500 };
+        engine.setData({ starSystems: [far], neighborhood: { stars: [{ id: 'hyg:1', name: 'Sirius', x: 8.6, y: 0, z: 0, absmag: 1.4, bv: 0 }] } });
+        engine.controls.target.set(8.6, 0, 0);
+        engine.camera.position.set(-20, 0, 0.001);
+        engine.camera.lookAt(8.6, 0, 0);
+        engine.camera.updateMatrixWorld();
+        const hit = { object: engine.neighborhood.points, index: 0, distance: 28.6 };
+        engine.interaction.onPointerClick(CENTER, hit);
+        expect(engine.travel.active).toBe(true);
+        expect(engine.flight.active).toBe(false);
+        engine.dispose();
+    });
+
     test('entrées de recherche : étoiles HYG et tous les systèmes, sans doublon', () => {
         const { engine } = makeEngine();
         const received = [];

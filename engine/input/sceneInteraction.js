@@ -6,6 +6,16 @@
 const formatLy = (ly) => ly.toLocaleString('fr-FR', { maximumFractionDigits: ly < 10 ? 2 : 1 });
 
 /** Infobulle d'une étoile du voisinage : « Sirius · 8,6 al ». */
+/** Distance caméra du système le plus proche parmi ceux sous le pointeur (Infinity s'il n'y en a pas). */
+function nearestSystemDistance(engine, items) {
+    let best = Infinity;
+    for (const { systemId } of items) {
+        const p = engine.milkyWay.getSystemPosition(systemId);
+        if (p) best = Math.min(best, p.distanceTo(engine.camera.position));
+    }
+    return best;
+}
+
 export function neighborhoodLabel(entry) {
     return entry.distanceLy === 0 ? entry.name : `${entry.name} · ${formatLy(entry.distanceLy)} al`;
 }
@@ -70,15 +80,18 @@ export function createSceneInteraction(engine) {
             if (!engine.isMilkyWayMode()) return false;
             if (busy()) return true;
             const items = engine.milkyWay.pickSystems(engine.camera, pos, engine.viewportSize());
-            if (items.length >= 2) {
+            const star = hit ? engine.neighborhood.pick(hit) : null;
+            // une étoile proche passe devant les systèmes plus lointains sous le pointeur
+            if (star && hit.distance < nearestSystemDistance(engine, items)) {
+                engine.closePickList();
+                engine.travelTo(star.id);
+            } else if (items.length >= 2) {
                 engine.openPickList({ x: pos.x, y: pos.y, items });
             } else if (items.length === 1) {
                 engine.closePickList();
                 engine.goToSystem(items[0].systemId);
             } else {
                 engine.closePickList();
-                const entry = hit ? engine.neighborhood.pick(hit) : null;
-                if (entry) engine.travelTo(entry.id);
             }
             tooltip(null);
             return true;

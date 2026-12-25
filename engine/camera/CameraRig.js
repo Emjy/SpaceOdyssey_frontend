@@ -23,7 +23,8 @@ const MILKYWAY_PRESETS = {
 export function clipPlanesFor(distance) {
     return {
         near: Math.min(50, Math.max(0.0005, distance / 1000)),
-        far: Math.min(600000, Math.max(2000, distance * 60)),
+        // toute la galaxie (≈ 100 000 al) reste dans le champ, même à 0,5 al d'une étoile
+        far: Math.max(200000, Math.min(600000, distance * 60), distance * 1.5),
     };
 }
 
@@ -97,9 +98,14 @@ export class CameraRig {
         const target = p.target.clone();
         const position = new THREE.Vector3(...p.offset);
         // Vues larges réglées pour un écran 16:10 : plus étroit (portrait), on recule pour garder la largeur.
-        if (p.fitWidth) position.multiplyScalar(Math.max(1, FIT_ASPECT / this.camera.aspect));
+        if (p.fitWidth) position.multiplyScalar(this.fitFactor());
         if (p.relative) position.add(target);
         return { position, target };
+    }
+
+    /** Recul des vues larges sur écran plus étroit que 16:10 (1 au-delà). */
+    fitFactor() {
+        return Math.max(1, FIT_ASPECT / this.camera.aspect);
     }
 
     preset(name, { galaxy = false } = {}) {
@@ -173,7 +179,7 @@ export class CameraRig {
         const milkyway = mode === 'milkyway';
         const newDist = dist + dist * (milkyway ? ZOOM_STEP_MILKYWAY : ZOOM_STEP) * sign;
         const min = milkyway ? MIN_DIST_MILKYWAY : minDist;
-        const max = milkyway ? MAX_DIST_MILKYWAY : MAX_DIST_SOLAR;
+        const max = milkyway ? MAX_DIST_MILKYWAY * this.fitFactor() : MAX_DIST_SOLAR; // portrait : la vue d'ensemble recule
         if (newDist < min || newDist > max) return false;
 
         if (anchorPoint) {

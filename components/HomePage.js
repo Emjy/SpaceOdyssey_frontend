@@ -53,6 +53,8 @@ export default function HomePage() {
         focusMilkyWay,
         focusNeighborhood,
         flyNeighborhoodNonce,
+        flyToStarSystem,
+        flyToSystemRequest,
         focusAndromeda,
         focusCatalogGalaxy,
         patchGalaxyInfos,
@@ -163,6 +165,7 @@ export default function HomePage() {
                     topDownNonce={topDownNonce}
                     sideViewNonce={sideViewNonce}
                     flyNeighborhoodNonce={flyNeighborhoodNonce}
+                    flyToSystemRequest={flyToSystemRequest}
                     paused={isCatalog || shouldUseExternalGalaxyHero}
                 />
             </div>
@@ -218,7 +221,7 @@ export default function HomePage() {
                 focusCatalogGalaxy={focusCatalogGalaxy}
                 focusSagittarusA={focusSagittarusA}
                 focusOnSolarSystem={focusOnSolarSystem}
-                focusStarSystem={focusStarSystem}
+                focusStarSystem={flyToStarSystem}
                 focusNeighborhood={focusNeighborhood}
                 focusPlanet={focusPlanet}
                 focusAsteroid={focusAsteroid}

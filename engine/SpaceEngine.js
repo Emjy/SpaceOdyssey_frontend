@@ -212,6 +212,7 @@ export class SpaceEngine {
         const wasMilkyWay = prev.system == null && !prev.externalGalaxy;
         const milkyWayChanged = wasMilkyWay !== this.isMilkyWayMode();
         if (prev.system != null && next.system == null) this.lastSystemId = prev.system;
+        if (next.externalGalaxy) this.lastSystemId = null; // retour d'une galaxie externe : vue d'ensemble
 
         if (next.externalGalaxy !== prev.externalGalaxy && next.externalGalaxy) this.rig.preset('external-galaxy');
         if (next.externalGalaxy !== prev.externalGalaxy || next.galaxyKey !== prev.galaxyKey) this.applyGalaxySelection();
@@ -220,6 +221,7 @@ export class SpaceEngine {
             this.syncExoSystem();
         }
         if (!this.isMilkyWayMode()) {
+            this.cancelTravel(); // un vol vers une étoile ne doit pas finir hors de la Voie lactée
             this.closePickList();
             this.flight.cancel();
             this.flightThen = null;
@@ -410,6 +412,7 @@ export class SpaceEngine {
     /** Retour dans la Voie lactée : à ~30 al du dernier système quitté (direction conservée), sinon vue d'ensemble. */
     placeMilkyWayCamera() {
         const star = this.lastSystemId ? this.milkyWay.getSystemPosition(this.lastSystemId) : null;
+        this.lastSystemId = null; // consommé : un retour suivant repart de la vue d'ensemble
         if (!star) {
             this.rig.preset('milkyway-overview');
             return;
