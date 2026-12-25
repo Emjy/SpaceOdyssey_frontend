@@ -8,6 +8,7 @@ import useNeighborhoodData from '../hooks/useNeighborhoodData';
 import NeighborhoodPanel from './NeighborhoodPanel';
 import ViewToolbar from './ViewToolbar';
 import PickList from './PickList';
+import GestureHint from './GestureHint';
 import { TEXTURE_CREDIT } from '../engine/materials/textureManifest';
 
 const CREDIT_STYLE = {
@@ -259,6 +260,7 @@ export default function SpaceScene({
                     />
                 </>
             )}
+            {!unavailable && !paused && <GestureHint />}
             {activeSystem != null && (
                 <ViewToolbar context="system" onView={onSystemView} showHZ={showHZ} onToggleHZ={onToggleHZ} />
             )}

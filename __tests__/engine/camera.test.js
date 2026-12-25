@@ -11,11 +11,12 @@ function makeRig() {
 }
 
 describe('CameraRig', () => {
-    test('preset top : (0, 110, 0) avec up (0, 0, -1)', () => {
+    test('preset top : à la verticale, haut de l’image vers le nord', () => {
         const { rig, camera } = makeRig();
         rig.preset('top');
-        expect(camera.position.toArray()).toEqual([0, 110, 0]);
-        expect(camera.up.toArray()).toEqual([0, 0, -1]);
+        expect(camera.position.toArray()).toEqual([0, 110, 0.12]);
+        expect(camera.up.toArray()).toEqual([0, 1, 0]);
+        expect(new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).z).toBeCloseTo(-1, 3);
     });
 
     test('preset side : (0, 4, 90) avec up (0, 1, 0)', () => {
@@ -68,7 +69,7 @@ describe('SpaceEngine — vues d’un système', () => {
         const near = (actual, expected) => actual.toArray().forEach((v, i) => expect(v).toBeCloseTo(expected[i], 3));
         engine.topView();
         settle();
-        near(engine.camera.position, [0, 110, 0]);
+        near(engine.camera.position, [0, 110, 0.12]);
         engine.sideView();
         settle();
         near(engine.camera.position, [0, 4, 90]);

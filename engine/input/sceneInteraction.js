@@ -6,6 +6,8 @@ import { SUN_FIRST_LY } from '../camera/ContinuousZoom';
  * clic (sélection, vol vers un système, liste de choix), zoom ancré dans la Voie lactée.
  * @param {import('../SpaceEngine').SpaceEngine} engine
  */
+const TOUCH_PICK_PX = 28; // un doigt couvre environ 44 px
+const MOUSE_PICK_PX = 10;
 const formatLy = (ly) => ly.toLocaleString('fr-FR', { maximumFractionDigits: ly < 10 ? 2 : 1 });
 
 /** Distance caméra du système le plus proche parmi ceux sous le pointeur (Infinity s'il n'y en a pas). */
@@ -45,6 +47,23 @@ export function createSceneInteraction(engine) {
     /** Le zoom déplace la scène sous le curseur : l'infobulle ne désigne plus rien jusqu'au prochain survol. */
     const clearHover = () => { tooltip(null); hideRing(); };
 
+    /** Un geste reprend la main sur tout mouvement de caméra ; faux si la vue ne se manipule pas. */
+    const takeOver = () => {
+        if (engine.view.externalGalaxy || engine.entering !== null) return false;
+        engine.closePickList();
+        clearHover();
+        engine.interruptFlight();
+        return true;
+    };
+
+    /** Corps du système le plus proche du pointeur : une planète de 2 px se choisit sans viser au pixel près. */
+    const bodyNear = (pos, hit, radiusPx) => {
+        const type = hit?.object.userData.type;
+        if (type && type !== 'star') return hit.object.userData;
+        const near = engine.zoom.findBody(pos, engine.getPickableEntries(), type === 'star' ? radiusPx / 3 : radiusPx);
+        return near?.data ?? hit?.object.userData ?? null;
+    };
+
     const labelFor = (userData) => userData.label
         ?? (displayName([...engine.data.planets, ...engine.data.asteroids, ...engine.moonParams.moons]
             .find((body) => body.id === userData.name)) || userData.name || '');
@@ -54,8 +73,12 @@ export function createSceneInteraction(engine) {
 
         onInteract: () => engine.loop.boost(),
 
-        /** À deux doigts, la vue ne tourne pas, même quand OrbitControls suit encore le premier doigt. */
-        onMultiTouch(active) { engine.controls.enableRotate = !active; },
+        /** Un doigt ou un bouton se pose : l'élan s'arrête sous le doigt. */
+        onDragStart() { engine.navigator.stop(); },
+
+        onMove(dx, dy) { if (!takeOver()) return; engine.zoom.cancel(); engine.navigator.move(dx, dy); },
+        onTurn(dx, dy, twist) { if (takeOver()) engine.navigator.turn(dx, dy, twist); },
+        onFling(kind, vx, vy) { if (!engine.view.externalGalaxy && engine.entering === null) engine.navigator.fling(kind, vx, vy); },
 
         /** @returns {boolean} vrai si un clic ferait quelque chose (curseur « main ») */
         onHover(hit, pos) {
@@ -71,20 +94,24 @@ export function createSceneInteraction(engine) {
                 tooltip(near ? { text: neighborhoodLabel(near.entry), ...pos } : null);
                 return !!near;
             }
-            if (!hit) {
+            const data = pos && engine.view.system != null ? bodyNear(pos, hit, MOUSE_PICK_PX) : null;
+            if (!data) {
                 tooltip(null);
                 hideRing();
                 return false;
             }
-            const data = hit.object.userData;
             tooltip({ text: labelFor(data), ...pos });
             showRing(data.type === 'planet' ? engine.findPlanetEntry(data.name)?.hoverSprite : null);
             return true;
         },
 
         /** Clic dans la Voie lactée : 1 système → vol ; plusieurs → liste ; sinon étoile HYG. */
-        onPointerClick(pos) {
-            if (!engine.isMilkyWayMode()) return false;
+        onPointerClick(pos, hit, touch) {
+            if (!engine.isMilkyWayMode()) {
+                const data = engine.view.system != null && bodyNear(pos, hit, touch ? TOUCH_PICK_PX : MOUSE_PICK_PX);
+                if (data) this.onClick(data);
+                return true;
+            }
             if (busy()) return true;
             const items = engine.milkyWay.pickSystems(engine.camera, pos, engine.viewportSize());
             const star = engine.neighborhood.pickAt(engine.camera, pos, engine.viewportSize());
@@ -131,6 +158,7 @@ export function createSceneInteraction(engine) {
             if (engine.entering !== null) return;
             clearHover();
             engine.interruptFlight();
+            engine.navigator.stop();
             engine.zoom.push(ndcX, ndcY, sign);
         },
 
@@ -150,7 +178,5 @@ export function createSceneInteraction(engine) {
             if (engine.view.externalGalaxy || engine.entering !== null) return;
             engine.zoom.push(ndcX, ndcY, stepsPerSecond);
         },
-
-        onGalaxyDrag() {},
     };
 }

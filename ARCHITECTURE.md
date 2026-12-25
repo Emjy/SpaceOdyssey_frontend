@@ -81,7 +81,7 @@ engine/
   core/                   events.js (Emitter), RenderLoop.js (FPS adaptatif), createRenderer.js,
                           AdaptiveResolution.js (baisse la résolution si l'appareil peine)
   camera/                 CameraRig.js (vues, distance, suivi, zoom, plans de coupe), CameraFlight.js
-                          (vols), zoomPath.js (trajectoire de van Wijk et Nuij), SystemGlide.js (d'une vue d'un système à l'autre), ContinuousZoom.js (molette et
+                          (vols), zoomPath.js (trajectoire de van Wijk et Nuij), Navigator.js (déplacement, rotation, élan), SystemGlide.js (d'une vue d'un système à l'autre), ContinuousZoom.js (molette et
                           pincement, de la galaxie à une lune), scaleBridge.js (passage d'échelle),
                           StarTravel.js (vol d'étoile en étoile), focus.js (distances liées à la sélection)
   input/                  PointerInput.js (survol, clic, glisser, molette, pincement),
@@ -133,8 +133,13 @@ Aucune coupure ni fondu au noir entre la Voie lactée et un système.
 - **`ContinuousZoom`** : les crans vont dans une réserve consommée en douceur (7 % par cran dans la galaxie) ;
   le pincement suit les doigts. Le zoom s'accroche à l'astre sous le curseur ; de loin, le Soleil est prioritaire
   car des milliers d'étoiles tiennent dans les mêmes pixels.
-- **Mêmes gestes à toutes les échelles** : glisser ou un doigt tourne autour de la cible, deux doigts zooment (sans
-  jamais tourner), clic droit déplace la vue (galaxie seulement).
+- **Mêmes gestes à toutes les échelles** (`Navigator.js`, `PointerInput.js`), sur le modèle des cartes. Doigts : un
+  pour se déplacer, deux pour zoomer (écart) et pivoter (glisser ou tourner les doigts). Souris : glisser pour se
+  déplacer, clic droit ou Maj pour pivoter, molette pour zoomer. OrbitControls ne gère plus aucun geste. Dans un
+  système, on glisse sur le plan des orbites, à 110 unités au plus de l'étoile. Un astre suivi se décale à l'écran,
+  puis se libère au bord du cadre. « Vue par défaut » ramène au centre.
+- **Choisir un astre** : à moins de 28 px au doigt, 10 px à la souris. Noms des planètes : `BodyLabels.js`.
+- **Portrait** : les vues d'un système reculent (`systemFit`) pour montrer les orbites jusqu'à Jupiter.
 - **Allure** : le zoom ralentit entre 12 et 1 al jusqu'à celle du système (3,5 % par cran, pincement 1:1). Atteindre
   une planète au zoom la sélectionne sans approche automatique ; après un clic, l'approche est plafonnée.
 - **Changements de vue** (`SystemGlide.js`) : vues du dessus, de face et par défaut sont rejointes en glissant.
@@ -153,7 +158,7 @@ Aucune coupure ni fondu au noir entre la Voie lactée et un système.
   80 000 sur téléphone.
 - **Fondus** (`milkyWayLod.js`, `layerOpacities(distance)`) : chaque couche apparaît ou s'efface selon la
   distance caméra–cible ; de près, les étoiles HYG (`NeighborhoodWorld`) prennent le relais.
-- **Caméra** : zoom multiplicatif ancré à l'astre visé, déplacement au clic droit,
+- **Caméra** : zoom multiplicatif ancré à l'astre visé, déplacement au glisser,
   plans near/far adaptés à la distance ; vues larges reculées sur écran étroit.
 - **Prise** : en espace écran (`screenPick.js`, rayon 14 px) ; un système → vol jusqu'à lui, plusieurs
   → `pickList`.

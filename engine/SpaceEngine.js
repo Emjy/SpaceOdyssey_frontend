@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { PLANET_DATA, GALAXY_IDLE_FPS, SOLAR_SYSTEM_IDLE_FPS, SOLAR_SYSTEM_DEFAULT_POSITION } from './config';
+import { PLANET_DATA, GALAXY_IDLE_FPS, SOLAR_SYSTEM_IDLE_FPS } from './config';
 import { Emitter } from './core/events';
 import { RenderLoop } from './core/RenderLoop';
 import { createRenderer } from './core/createRenderer';
@@ -8,6 +8,9 @@ import { CameraRig, MIN_DIST_MILKYWAY, clipPlanesFor } from './camera/CameraRig'
 import { CameraFlight } from './camera/CameraFlight';
 import { ContinuousZoom } from './camera/ContinuousZoom';
 import { SystemGlide } from './camera/SystemGlide';
+import { Navigator } from './camera/Navigator';
+import { BodyLabels } from './worlds/BodyLabels';
+import { displayName } from '../lib/bodyNames';
 import { AdaptiveResolution } from './core/AdaptiveResolution';
 import { SYSTEM_UNITS_PER_LY, toSystem, toGalaxy, matchCamera } from './camera/scaleBridge';
 import { zoomPath } from './camera/zoomPath';
@@ -25,6 +28,7 @@ import { ExoSystemWorld } from './worlds/ExoSystemWorld';
 import { MoonSystem } from './worlds/MoonSystem';
 import { defaultLoadTexture, HD_MIN_TEXTURE_SIZE } from './materials/planetSurface';
 import { makeStarLights, animateStar, ambientForDistance } from './worlds/starLight';
+import { getObjectRenderRadius } from './scale/screenFraction';
 import { applySelectionFocus, focusMoon, getMinDistance } from './camera/focus';
 import { disposeObject3D } from './utils/dispose';
 import { isTestMode, now as clockNow } from '../lib/testMode';
@@ -37,12 +41,12 @@ const SYSTEM_VISIBLE_LY = 30;
 /** … et sous celle-ci, l'interface l'ouvre (menus, fiche, gestes). La sortie est à 1 al : pas d'aller-retour. */
 const SYSTEM_ENTER_LY = 0.92;
 /** Vue d'ensemble d'un système, en al : arrivée d'un vol. */
-const SYSTEM_VIEW = new THREE.Vector3(SOLAR_SYSTEM_DEFAULT_POSITION.x, SOLAR_SYSTEM_DEFAULT_POSITION.y, SOLAR_SYSTEM_DEFAULT_POSITION.z)
-    .divideScalar(SYSTEM_UNITS_PER_LY);
 /** L'interface n'a pas ouvert le système demandé : on rend la main. */
 const ENTER_TIMEOUT_MS = 2000;
 /** Durée du glissement de la caméra vers un nouvel objet. */
 const FOLLOW_MS = 1800;
+const STAR_CLEARANCE = 1.4;
+const LABELS_FADE = [150, 180]; // distance à l'étoile où les noms des planètes s'effacent
 const STARFIELD_OPACITY = 0.92;
 const ORIGIN = new THREE.Vector3();
 const FLY_VIEWS = ['overview', 'edge', 'sun', 'neighborhood'];
@@ -95,21 +99,18 @@ export class SpaceEngine {
 
         this.controls = new OrbitControls(this.camera, this.renderer.domElement);
         this.controls.enableZoom = false; // zoom vers le curseur géré par CameraRig
-        this.controls.enablePan = false;
-        this.controls.enableDamping = true;
-        this.controls.dampingFactor = 0.08;
-        this.onControlsInteraction = () => this.loop.boost();
-        this.onControlsStart = () => { this.interruptGlide(); this.closePickList(); this.loop.boost(); };
-        this.controls.addEventListener('start', this.onControlsStart);
-        this.controls.addEventListener('change', this.onControlsInteraction);
+        this.controls.enablePan = false; // déplacement et rotation : voir Navigator
+        this.controls.enableRotate = false;
         this.rig = new CameraRig(this.camera, this.controls);
 
         this.zoom = new ContinuousZoom(this);
+        this.navigator = new Navigator(this);
         this.glide = new SystemGlide();
         this.leveling = false;       // vue interrompue de biais : l'horizon se redresse
         this.keepDistance = false;   // la prochaine sélection garde la distance courante (zoom arrière)
         this.followLag = new THREE.Vector3(); // écart cible–objet suivi, résorbé en douceur
         this.followed = null;
+        this.releasedAt = -Infinity;
         this.resolution = this.renderer.setPixelRatio && new AdaptiveResolution({
             ratio: this.renderer.getPixelRatio?.() ?? 1,
             apply: (ratio) => this.renderer.setPixelRatio(ratio),
@@ -136,6 +137,7 @@ export class SpaceEngine {
         this.scene.add(ambient, starLight);
         this.solar = new SolarSystemWorld(this.ctx);
         this.moons = new MoonSystem(this.ctx);
+        this.bodyLabels = new BodyLabels(this.scene);
         const skyCtx = { ...this.ctx, scene: this.sky };
         this.neighborhood = new NeighborhoodWorld(skyCtx);
         this.milkyWay = new MilkyWayWorld(skyCtx).build();
@@ -154,7 +156,7 @@ export class SpaceEngine {
             ...(scheduler ? { scheduler } : {}),
             now,
             idleFps: GALAXY_IDLE_FPS,
-            isActive: () => this.input.isDown || this.entering !== null || this.travel.active || this.flight.active || this.zoom.active,
+            isActive: () => this.input.isDown || this.entering !== null || this.travel.active || this.flight.active || this.zoom.active || this.navigator.active,
         });
         this.interaction = createSceneInteraction(this);
         this.input = new PointerInput(container, { camera: this.camera, ...this.interaction });
@@ -293,7 +295,7 @@ export class SpaceEngine {
     /** Vue orbitale au-dessus de la cible ; dans la Voie lactée, vol vers la vue d'ensemble. */
     resetView() {
         if (this.isMilkyWayMode()) this.flyToView('overview');
-        else this.applyPreset('reset', { galaxy: this.view.system == null });
+        else this.applyPreset(this.getFollowed() ? 'reset' : 'solar-default'); // sans sélection : retour au centre du système
     }
 
     /** Vue du dessus du système. */
@@ -303,13 +305,15 @@ export class SpaceEngine {
     sideView() { this.applyPreset('side'); }
 
     /** Vue prédéfinie : la caméra y glisse depuis sa place actuelle. */
-    applyPreset(name, options) {
+    applyPreset(name) {
         const { camera, controls, rig } = this;
         this.zoom.cancel();
+        this.navigator.stop();
+        this.navigator.recenter();
         this.leveling = false;
         const pose = () => ({ position: camera.position.clone(), target: controls.target.clone(), up: camera.up.clone() });
         const from = pose();
-        rig.preset(name, options);
+        rig.preset(name);
         this.loop.boost();
         if (this.view.system == null) return;
         const to = pose();
@@ -361,6 +365,7 @@ export class SpaceEngine {
 
     startFlight(toPos, toTarget, then) {
         this.zoom.cancel();
+        this.navigator.stop();
         this.cancelTravel();
         this.closePickList();
         this.emitter.emit('tooltip', null);
@@ -380,7 +385,7 @@ export class SpaceEngine {
         if (!this.isMilkyWayMode()) return false;
         const star = this.milkyWay.getSystemPosition(systemId);
         if (!star) return false;
-        this.startFlight(star.clone().add(SYSTEM_VIEW), star, () => this.enterSystem(systemId));
+        this.startFlight(star.clone().add(this.rig.systemView().divideScalar(SYSTEM_UNITS_PER_LY)), star, () => this.enterSystem(systemId));
         this.flightSystem = systemId;
         this.updateNearSystem(); // système quitté encore visible, sinon celui d'arrivée est construit tout de suite
         return true;
@@ -412,7 +417,7 @@ export class SpaceEngine {
         this.flightThen = null;
         this.cancelTravel();
         this.controls.enabled = true;
-        this.rig.applyMilkyWayControls();
+        this.controls.enabled = true;
         this.rig.holdDistance();
         if (this.nearSystemId) this.approachSystem(this.nearSystemId);
     }
@@ -494,6 +499,7 @@ export class SpaceEngine {
         this.emitter.emit('tooltip', null);
         this.zoom.cancel();
         this.glide.cancel();
+        this.navigator.stop();
         this.leveling = false;
         const entered = this.entering?.id ?? null;
         this.entering = null;
@@ -504,7 +510,7 @@ export class SpaceEngine {
         }
         this.leaving = false;
         this.starPos.copy(this.milkyWay.getSystemPosition(this.view.system) ?? ORIGIN);
-        this.rig.applySystemControls();
+        this.rig.resetClipPlanes();
         if (entered !== this.view.system) {
             this.rig.preset('solar-default');
             return;
@@ -536,7 +542,7 @@ export class SpaceEngine {
         toGalaxy(camera.position, star, camera.position);
         toGalaxy(controls.target, star, controls.target);
         camera.up.set(0, 1, 0);
-        this.rig.applyMilkyWayControls();
+        this.controls.enabled = true;
         this.rig.holdDistance();
         this.rig.updateClipPlanes();
         controls.update();
@@ -607,6 +613,7 @@ export class SpaceEngine {
     }
 
     showWorlds({ sky, systemId = null, external = false }) {
+        this.bodyLabels.root.visible = false; // seulement dans un système ouvert (updateBodyLabels)
         this.milkyWay.setVisible(sky);
         this.neighborhood.setVisible(sky);
         this.galaxy.setVisible(external);
@@ -656,11 +663,12 @@ export class SpaceEngine {
 
     renderSystem(frame) {
         this.showWorlds({ sky: true, systemId: this.view.system });
-        this.controls.enablePan = false;
         this.updateSystems(frame);
         if (this.view.system == null) return; // système quitté : la caméra est en al, image suivante
         this.controls.update();
         const { camera, otherCamera } = this;
+        camera.updateMatrixWorld();
+        this.updateBodyLabels();
         this.updateAmbient(this.rig.distance());
 
         matchCamera(otherCamera, camera);
@@ -707,7 +715,7 @@ export class SpaceEngine {
             this.camera.position.copy(step.position);
             if (step.done) {
                 this.controls.enabled = true;
-                this.rig.applyMilkyWayControls();
+                this.controls.enabled = true;
                 this.rig.holdDistance();
                 const then = this.flightThen;
                 this.flightThen = null;
@@ -738,6 +746,7 @@ export class SpaceEngine {
                 this.emitter.emit('travel', { id: step.target.id, name: step.target.name, progress: step.progress, traveledLy: step.traveledLy, totalLy: step.totalLy });
             }
         } else {
+            this.navigator.update(frame);
             this.zoom.update(frame);
             if (!this.isMilkyWayMode() || this.entering) return;
             this.rig.update(frame, { minDist: MIN_DIST_MILKYWAY, free: true });
@@ -769,12 +778,65 @@ export class SpaceEngine {
             this.rig.straighten();
             this.leveling = this.camera.up.y < 1;
         }
+        this.navigator.update(frame);
         this.zoom.update(frame);
         if (this.view.system == null) return;
         this.followSelection(frame);
         this.updateProximity();
         const { planet, moon, asteroid } = this.view.selection;
         this.rig.update(frame, { minDist: this.getMinDistance(), free: !planet && !moon && !asteroid });
+        this.avoidStar();
+    }
+
+    getStar() {
+        return this.exo?.getStar() ?? this.solar.getStar();
+    }
+
+    /** La caméra contourne l'étoile au lieu de la traverser. */
+    avoidStar() {
+        const clearance = (getObjectRenderRadius(this.getStar()) ?? 0) * STAR_CLEARANCE;
+        const { position } = this.camera;
+        if (position.lengthSq() > 0 && position.length() < clearance) position.setLength(clearance);
+    }
+
+    /** Astre suivi sorti du cadre au doigt : il est libéré, la vue reste où elle est. */
+    releaseFollowed() {
+        const { planet, moon } = this.view.selection;
+        if (this.now() - this.releasedAt < 500) return; // l'interface répond à l'image suivante
+        this.releasedAt = this.now();
+        this.keepDistance = true;
+        this.emitter.emit('leave', { to: moon && planet ? 'planet' : 'system' });
+    }
+
+    /** Corps qu'on peut choisir dans le système ouvert. */
+    getPickableEntries() {
+        if (this.exo) return this.exo.planets;
+        const moons = this.moons.entries.filter(({ mesh }) => mesh.visible);
+        return [...Object.values(this.solar.planets), ...this.solar.asteroids, ...moons];
+    }
+
+    /** Noms des planètes à l'écran, en fondu à l'entrée du système. */
+    updateBodyLabels() {
+        const { width, height } = this.size;
+        const star = this.getStar();
+        const disc = star && this.zoom.project(star);
+        const starDistance = star ? this.camera.position.length() : 0;
+        const names = new Map(this.data.planets.map((body) => [body.id, displayName(body)]));
+        const bodies = [];
+        for (const { mesh } of this.getPlanetEntries()) {
+            const { name, systemId } = mesh.userData;
+            const p = this.zoom.project(mesh);
+            const shown = p && p.x > 0 && p.x < width && p.y > 0 && p.y < height;
+            const behind = shown && disc && mesh.getWorldPosition(this.labelPos ??= new THREE.Vector3()).distanceTo(this.camera.position) > starDistance
+                && Math.hypot(p.x - disc.x, p.y - disc.y) < disc.radius;
+            bodies.push({
+                key: `${systemId}:${name}`, name: names.get(name) ?? name, mesh, x: p?.x ?? 0, y: p?.y ?? 0, radius: p?.radius ?? 0,
+                hidden: !shown || behind || name === this.view.selection.planet,
+            });
+        }
+        this.bodyLabels.update(bodies, {
+            opacity: 1 - THREE.MathUtils.smoothstep(starDistance, ...LABELS_FADE), fov: this.camera.fov, height, star: disc,
+        });
     }
 
     getMinDistance() {
@@ -810,10 +872,12 @@ export class SpaceEngine {
         if (object !== this.followed) {
             this.followed = object;
             this.followSince = now;
+            this.navigator.recenter();
             this.followLag.subVectors(this.controls.target, pos);
         }
         const left = 1 - THREE.MathUtils.smoothstep(now - this.followSince, 0, FOLLOW_MS);
         if (left > 0) this.loop.boost(100);
+        this.navigator.applyPan(pos, this.rig.distance());
         this.rig.followTarget(pos.addScaledVector(this.followLag, left));
     }
 
@@ -835,13 +899,12 @@ export class SpaceEngine {
     dispose() {
         this.loop.stop();
         this.input.dispose();
-        this.controls.removeEventListener('start', this.onControlsStart);
-        this.controls.removeEventListener('change', this.onControlsInteraction);
         this.controls.dispose();
         window.removeEventListener('resize', this.onResize);
         this.resizeObserver?.disconnect();
         document.removeEventListener('visibilitychange', this.onVisibilityChange);
         this.moons.dispose();
+        this.bodyLabels.dispose();
         this.exo?.dispose();
         this.exo = null;
         this.solar.dispose();

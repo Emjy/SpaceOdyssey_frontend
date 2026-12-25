@@ -157,6 +157,7 @@ describe('zoom continu dans un système', () => {
     test('zoom sur une planète → sélection ; zoom arrière → retour au système à la même distance', () => {
         const { engine, events, wheel, frame } = setup();
         engine.setView({ system: 'solar' });
+        engine.rig.preset('top'); // toutes les orbites proches à l'écran
         frame();
         const { mesh } = engine.solar.planets.jupiter;
         const ndc = ndcOf(engine, mesh);
@@ -207,14 +208,14 @@ describe('zoom continu dans un système', () => {
         engine.dispose();
     });
 
-    test('deux doigts : la caméra ne tourne pas ; un doigt : elle tourne', () => {
-        const { engine, frame } = setup();
+    test('zoom vers un point vide : on reste dans le plan des orbites, à portée du système', () => {
+        const { engine, frame, wheel } = setup();
         engine.setView({ system: 'solar', selection: { planet: null, moon: null, asteroid: null } });
-        engine.interaction.onMultiTouch(true);
         frame();
-        expect(engine.controls.enableRotate).toBe(false);
-        engine.interaction.onMultiTouch(false);
-        expect(engine.controls.enableRotate).toBe(true);
+        let n = 0;
+        wheel(-1, () => ++n > 600, { x: 0.8, y: 0.8 });
+        expect(Math.abs(engine.controls.target.y)).toBeLessThan(0.01);
+        expect(engine.controls.target.length()).toBeLessThanOrEqual(110.001);
         engine.dispose();
     });
 

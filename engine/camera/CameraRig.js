@@ -7,12 +7,6 @@ export const ZOOM_STEP = 0.035;
 // Approche automatique (sélection) : au plus un facteur e^1,5 par seconde, pour garder le fil du mouvement.
 const MAX_APPROACH_PER_S = 1.5;
 
-// Mêmes gestes à toutes les échelles : glisser ou un doigt = tourner, clic droit = se déplacer (galaxie seulement).
-const GESTURES = {
-    rotateSpeed: 0.45,
-    mouseButtons: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN },
-    touches: { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN },
-};
 
 // Voie lactée (1 unité = 1 al) : de 0,5 al d'une étoile à la galaxie entière.
 export const MIN_DIST_MILKYWAY = 0.5;
@@ -98,7 +92,7 @@ export class CameraRig {
      * Vues prédéfinies.
      * - 'solar-default' : vue d'ensemble du système (up inchangé, comme l'original) ;
      * - 'top' / 'side' : vues du dessus et de face ;
-     * - 'reset' : vue orbitale au-dessus de la cible actuelle (`{ galaxy: true }` → vue d'ensemble) ;
+     * - 'reset' : vue orbitale au-dessus de la cible actuelle ;
      * - 'milkyway-*' : vues de la Voie lactée (MILKYWAY_PRESETS) ; 'external-galaxy' : image d'une galaxie externe.
      */
     /** Position et cible d'une vue de la Voie lactée, sans bouger la caméra (pour les vols). */
@@ -117,7 +111,19 @@ export class CameraRig {
         return Math.max(1, FIT_ASPECT / this.camera.aspect);
     }
 
-    preset(name, { galaxy = false } = {}) {
+    /** Recul des vues d'un système en portrait, sans atteindre la sortie du système. */
+    systemFit(distance) {
+        return Math.min(Math.max(1, (1.3 / this.camera.aspect) ** 1.2), MAX_DIST_SOLAR * 0.9 / distance);
+    }
+
+    /** Vue d'arrivée dans un système. */
+    systemView() {
+        const { x, y, z } = SOLAR_SYSTEM_DEFAULT_POSITION;
+        const view = new THREE.Vector3(x, y, z);
+        return view.multiplyScalar(this.systemFit(view.length()));
+    }
+
+    preset(name) {
         const { camera, controls } = this;
         if (MILKYWAY_PRESETS[name]) {
             const { position, target } = this.presetTarget(name);
@@ -125,30 +131,26 @@ export class CameraRig {
             camera.up.set(0, 1, 0);
             camera.position.copy(position);
             camera.lookAt(controls.target);
-            this.applyMilkyWayControls();
+            controls.enabled = true;
             this.holdDistance();
             this.updateClipPlanes();
             controls.update();
             return;
         }
-        const d = SOLAR_SYSTEM_DEFAULT_POSITION;
         switch (name) {
         case 'top':
             controls.target.set(0, 0, 0);
-            camera.up.set(0, 0, -1);
-            camera.position.set(0, 110, 0);
+            camera.up.set(0, 1, 0);
+            camera.position.set(0, 110, 0.12).multiplyScalar(this.systemFit(110)); // à la verticale à un cheveu près : le haut reste défini
             break;
         case 'side':
             controls.target.set(0, 0, 0);
             camera.up.set(0, 1, 0);
-            camera.position.set(0, 4, 90);
+            camera.position.set(0, 4, 90).multiplyScalar(this.systemFit(90));
             break;
         case 'reset':
             camera.up.set(0, 1, 0);
-            if (galaxy) {
-                controls.target.set(0, 0, 0);
-                camera.position.set(d.x, d.y, d.z);
-            } else {
+            {
                 const dist = Math.max(this.distance(), 15);
                 const t = controls.target;
                 camera.position.set(t.x, t.y + dist * 0.555, t.z + dist * 0.832);
@@ -162,7 +164,7 @@ export class CameraRig {
         case 'solar-default':
         default:
             controls.target.set(0, 0, 0);
-            camera.position.set(d.x, d.y, d.z);
+            camera.position.copy(this.systemView());
             break;
         }
         camera.lookAt(controls.target);
@@ -221,25 +223,6 @@ export class CameraRig {
         up.lerp(NORTH, 0.12).normalize();
     }
 
-    /** Gestes de la Voie lactée ; molette gérée par zoomAt. */
-    applyMilkyWayControls() {
-        Object.assign(this.controls, {
-            enabled: true,
-            enableZoom: false,
-            enablePan: true,
-            screenSpacePanning: true,
-            ...GESTURES,
-        });
-    }
-
-    /** Gestes d'un système : glisser = tourner autour de la cible, pas de déplacement. */
-    applySystemControls() {
-        Object.assign(this.controls, {
-            enablePan: false,
-            ...GESTURES,
-        });
-        this.resetClipPlanes();
-    }
 
     /** Plans de coupe des systèmes (unités de scène des systèmes). */
     resetClipPlanes() {

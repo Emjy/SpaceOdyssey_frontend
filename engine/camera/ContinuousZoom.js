@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SYSTEM_REACH } from './Navigator';
 import { MAX_DIST_SOLAR, ZOOM_STEP, ZOOM_STEP_MILKYWAY } from './CameraRig';
 import { GALACTIC_CENTER } from '../worlds/MilkyWayWorld';
 import { getObjectRenderRadius, getDistanceForScreenFraction } from '../scale/screenFraction';
@@ -28,10 +29,12 @@ const PULL_DISTANCE_LY = 80;   // en deçà, l'étoile visée glisse vers le cen
 export const SUN_FIRST_LY = 600; // au-delà, le Soleil passe devant les étoiles voisines
 const SUN_FIRST_PX = 40;
 const RECENTER_FROM_LY = 20000;
+const STAR_PULL_PX = 30;       // viser l'étoile ou son bord la ramène au centre
 const PLANET_PICK_FRACTION = 0.06;   // la planète visée occupe 6 % de l'écran : elle est sélectionnée
 const PLANET_RELEASE_FRACTION = 0.04; // moins de 4 % : on revient au système
 const RELEASE_RANGE = [12, 45];
 const ORIGIN = new THREE.Vector3();
+const ORBITS = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
 export class ContinuousZoom {
     /** @param {import('../SpaceEngine').SpaceEngine} engine */
@@ -45,6 +48,9 @@ export class ContinuousZoom {
         this.heldUntil = -Infinity;
         this.gestureStart = 0;
         this.tmp = new THREE.Vector3();
+        this.ground = new THREE.Vector3();
+        this.pointer = new THREE.Vector2();
+        this.raycaster = new THREE.Raycaster();
     }
 
     /** 1 dans la galaxie, 0 dans un système, progressif entre les deux. */
@@ -205,6 +211,10 @@ export class ContinuousZoom {
         const { rig, camera } = engine;
         const planet = this.target((cursor) => this.findPlanet(cursor));
         const minDist = engine.getMinDistance();
+        if (!planet && !this.nearStar()) {
+            rig.zoomAt(0, 0, step, { anchor: this.groundPoint(), minDist }); // vers le point visé, comme dans la galaxie
+            return;
+        }
         if (!planet) {
             const before = rig.distance();
             this.straight(step);
@@ -262,7 +272,7 @@ export class ContinuousZoom {
         const before = rig.distance();
         rig.zoomAt(0, 0, step, { free: true, minDist: 0 });
         // l'étoile revient au centre pendant le recul, l'horizon se redresse (après la vue du dessus)
-        rig.recenter(ORIGIN, Math.min(1, 2.5 * (1 - before / rig.distance())));
+        rig.recenter(ORIGIN, Math.min(1, 1.3 * (1 - before / rig.distance())));
         rig.straighten();
         if (rig.distance() < MAX_DIST_SOLAR * 0.995) return;
         this.hold();
@@ -276,9 +286,25 @@ export class ContinuousZoom {
     findPlanet(cursor) {
         const { engine } = this;
         const planet = this.findBody(cursor, engine.getPlanetEntries(), 30, 'planet');
-        const star = engine.exo?.getStar() ?? engine.solar.getStar();
-        const p = planet && star && this.project(star);
-        return p && Math.hypot(p.x - cursor.x, p.y - cursor.y) - p.radius <= planet.gapPx ? null : planet;
+        return planet && this.starGap(cursor) > planet.gapPx ? planet : null;
+    }
+
+    /** Point du plan des orbites sous le curseur, sans sortir du système. */
+    groundPoint() {
+        const { camera, controls } = this.engine;
+        this.raycaster.setFromCamera(this.pointer.set(this.ndc.x, this.ndc.y), camera);
+        return this.raycaster.ray.intersectPlane(ORBITS, this.ground)?.clampLength(0, SYSTEM_REACH) ?? controls.target;
+    }
+
+    nearStar() {
+        return this.starGap(this.cursor()) <= STAR_PULL_PX;
+    }
+
+    /** Écart (px) entre le curseur et le bord de l'étoile du système. */
+    starGap(cursor) {
+        const star = this.engine.getStar();
+        const p = star && this.project(star);
+        return p ? Math.hypot(p.x - cursor.x, p.y - cursor.y) - p.radius : Infinity;
     }
 
     /** Corps le plus proche du curseur, à `radiusPx` px au plus de son bord. */
@@ -294,7 +320,7 @@ export class ContinuousZoom {
         if (!best) return null;
         const { mesh, parentName } = best;
         return {
-            type, id: mesh.userData.name, parentId: parentName, radius: getObjectRenderRadius(mesh), gapPx: bestPx,
+            type, data: mesh.userData, id: mesh.userData.name, parentId: parentName, radius: getObjectRenderRadius(mesh), gapPx: bestPx,
             position: () => mesh.getWorldPosition(this.tmp),
         };
     }

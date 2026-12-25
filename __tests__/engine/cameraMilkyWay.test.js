@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { MOUSE, TOUCH } from 'three';
 import {
     CameraRig, MIN_DIST_MILKYWAY, MAX_DIST_MILKYWAY, ZOOM_STEP_MILKYWAY, clipPlanesFor,
 } from '../../engine/camera/CameraRig';
@@ -43,10 +42,6 @@ describe('CameraRig : mode Voie lactée', () => {
         expect(controls.target.toArray()).toEqual([26000, 0, 0]);
         expect(camera.position.toArray()).toEqual([26000, 90000, 52000]);
         expect(controls.enabled).toBe(true);
-        expect(controls.enableZoom).toBe(false);
-        expect(controls.screenSpacePanning).toBe(true);
-        expect(controls.mouseButtons).toEqual({ LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN });
-        expect(controls.touches).toEqual({ ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN });
         rig.preset('milkyway-neighborhood');
         expect(camera.position.toArray()).toEqual([18, 12, 24]);
         const t = rig.presetTarget('milkyway-edge');

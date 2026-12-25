@@ -69,5 +69,5 @@ export function getMinDistance(engine) {
         const size = getObjectRenderRadius(entry.mesh);
         if (Number.isFinite(size) && size > 0) return size * SURFACE_MARGIN;
     }
-    return Math.max(1, getDistanceForScreenFraction(SUN_RADIUS, camera, 0.5) - engine.controls.target.length());
+    return Math.max(1, getDistanceForScreenFraction(SUN_RADIUS, camera, 0.5) - 3 * engine.controls.target.length());
 }
