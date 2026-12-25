@@ -111,6 +111,28 @@ export function model(x, z) {
     return { r, disk, bulge, arms, dust };
 }
 
+/**
+ * Structure fine le long des bras, pour les textures : sillon de poussière au cœur du bras (`lane`),
+ * enveloppe large des bras (`broad`) et direction locale de la spirale (`tx`, `tz`, unitaire).
+ */
+export function armStructure(x, z) {
+    const r = Math.hypot(x, z) || 1e-6;
+    const th = perturbedAngle(x, z, r);
+    const grow = Math.min(1, Math.max(0, (r - R0 * 0.85) / 40));
+    const along = Math.exp(-Math.max(0, r - R0) / 420);
+    const wd = 30 + r * 0.16;
+    let lane = 0, broad = 0;
+    for (const arm of ARMS) {
+        const d = wrap(th - armAngle(arm, r)) * r;
+        const dl = wrap(th - armAngle(arm, r) + 0.045) * r;
+        lane += Math.sqrt(arm.w) * Math.exp(-((dl / (wd * 0.22)) ** 2)) * grow * along;
+        broad += arm.w * Math.exp(-((d / (wd * 1.7)) ** 2)) * grow * along;
+    }
+    const q = (r * r) / ((r * r + R0 * R0) * PITCH); // part tangentielle de la spirale pour un pas radial de 1
+    const n = Math.hypot(1, q);
+    return { lane, broad, tx: (x - q * z) / (r * n), tz: (z + q * x) / (r * n) };
+}
+
 // Repère de la scène : origine au Soleil, x vers le centre, z vers l = 270°.
 // u = direction centre → Soleil dans le modèle, v = u tourné de +90°.
 // La correspondance est une symétrie (u → −x, v → +z) : elle rend les bras traînants dans la scène.

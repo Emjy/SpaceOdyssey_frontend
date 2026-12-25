@@ -363,6 +363,15 @@ export class SpaceEngine {
         return true;
     }
 
+    /** Vol jusqu'à une région de la Voie lactée, vue de `view` al dans la direction de regard actuelle. */
+    flyToRegion({ position, view, systemId }) {
+        if (!this.isMilkyWayMode()) return false;
+        if (systemId) return this.goToSystem(systemId);
+        const back = this.camera.position.clone().sub(this.controls.target).normalize();
+        this.startFlight(position.clone().addScaledVector(back, view), position.clone(), null);
+        return true;
+    }
+
     startFlight(toPos, toTarget, then) {
         this.zoom.cancel();
         this.navigator.stop();

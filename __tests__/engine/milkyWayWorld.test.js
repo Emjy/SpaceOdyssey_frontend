@@ -70,14 +70,27 @@ describe('MilkyWayWorld', () => {
         expect(world.getSystemPosition('inconnu')).toBeNull();
     });
 
-    test('fondus appliqués : lueur éteinte à 1 000 al, allumée à 100 000 al', () => {
+    test('fondus appliqués : lueur éteinte à 200 al, allumée à 100 000 al', () => {
         const { world, camera } = makeWorld();
         aim(camera, [0, 600, 800], [0, 0, 0]);
-        world.update(frame, camera, { distance: 1000 });
+        world.update(frame, camera, { distance: 200 });
         expect(world.layerMaterial('glow').opacity).toBe(0);
-        expect(world.sgr.visible).toBe(false); // halo de Sgr A* éteint de près
         world.update(frame, camera, { distance: 100000 });
         expect(world.layerMaterial('glow').opacity).toBeCloseTo(1, 5);
+        expect(world.sgr.scale.x).toBeLessThanOrEqual(1300); // symbole de Sgr A* : jamais plus grand que le cœur
+    });
+
+    test('clic sur un nom : pickLabel rend le repère et sa distance de vue', () => {
+        const { world, camera } = makeWorld();
+        aim(camera, [26000, 73500, 42500], [26000, 0, 0]);
+        world.update(frame, camera, { distance: 85000 });
+        const sgr = world.labelSprites.find((s) => s.userData.mark.text === 'Sagittarius A*');
+        expect(sgr.visible).toBe(true);
+        const [x0, y0, x1, y1] = sgr.userData.box;
+        const viewport = { width: 800, height: 600 };
+        const cursor = { x: ((x0 + x1) / 2 + 1) / 2 * 800, y: (1 - (y0 + y1) / 2) / 2 * 600 };
+        expect(world.pickLabel(cursor, viewport)).toMatchObject({ text: 'Sagittarius A*', view: 14000 });
+        expect(world.pickLabel({ x: 5, y: 5 }, viewport)).toBeNull();
     });
 
     test('de très loin, les systèmes à planètes s’effacent (ils formaient un paquet) et seul le Soleil reste cliquable', () => {

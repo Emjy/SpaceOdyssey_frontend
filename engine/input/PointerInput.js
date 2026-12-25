@@ -8,6 +8,8 @@ import * as THREE from 'three';
  */
 const MOUSE_SLOP_PX = 3; // au-delà, un appui devient un glisser
 const TOUCH_SLOP_PX = 8; // un doigt tremble
+const DOUBLE_CLICK_MS = 320;
+const DOUBLE_CLICK_PX = 30;
 const WHEEL_NOTCH_PX = 100;
 // Débit de zoom plafonné : un cran toutes les 100 ms au plus (pavés tactiles et molettes rapides
 // envoient des dizaines d'événements par seconde), avec une réserve d'un cran pour un cran isolé.
@@ -38,11 +40,11 @@ export class PointerInput {
      *           onPointerClick?: (pos: {x:number,y:number}, hit: object|null, touch: boolean) => boolean }} options
      *   onPointerClick : appelé à chaque clic (px CSS) ; renvoie true s'il a traité le clic.
      */
-    constructor(element, { getObjects, camera, onHover, onClick, onZoom, onMove = () => {}, onTurn = () => {}, onFling = () => {}, onDragStart = () => {}, onPinch = () => {}, onPinchEnd = () => {}, onInteract = () => {}, onPointerClick = () => false, now = () => performance.now() }) {
+    constructor(element, { getObjects, camera, onHover, onClick, onZoom, onMove = () => {}, onTurn = () => {}, onFling = () => {}, onDragStart = () => {}, onPinch = () => {}, onPinchEnd = () => {}, onInteract = () => {}, onPointerClick = () => false, onDoubleClick = () => {}, now = () => performance.now() }) {
         this.element = element;
         this.getObjects = getObjects;
         this.camera = camera;
-        this.cb = { onHover, onClick, onZoom, onMove, onTurn, onFling, onDragStart, onPinch, onPinchEnd, onInteract, onPointerClick };
+        this.cb = { onHover, onClick, onZoom, onMove, onTurn, onFling, onDragStart, onPinch, onPinchEnd, onInteract, onPointerClick, onDoubleClick };
         this.raycaster = new THREE.Raycaster();
         this.ndc = new THREE.Vector2();
         this.down = false;
@@ -148,6 +150,14 @@ export class PointerInput {
         this.moved = false;
         this.element.style.cursor = 'grab';
         if (!down || moved || multiTouch) return;
+        const at = this.now();
+        const last = this.lastClick;
+        this.lastClick = { at, x: e.clientX, y: e.clientY };
+        if (last && at - last.at < DOUBLE_CLICK_MS && Math.hypot(e.clientX - last.x, e.clientY - last.y) < DOUBLE_CLICK_PX) {
+            this.lastClick = null;
+            this.cb.onDoubleClick(...this.toNdc(e.clientX, e.clientY));
+            return;
+        }
         const hit = this.pick(e.clientX, e.clientY);
         const rect = this.element.getBoundingClientRect();
         // clic en px CSS d'abord (prise en espace écran de la Voie lactée), sinon objet touché

@@ -11,14 +11,14 @@ function makeRig() {
 }
 
 describe('CameraRig : mode Voie lactée', () => {
-    test('bornes 0,5 – 115 000 al, cran de 7 %', () => {
-        expect([MIN_DIST_MILKYWAY, MAX_DIST_MILKYWAY, ZOOM_STEP_MILKYWAY]).toEqual([0.5, 115000, 0.07]);
+    test('bornes 0,5 – 95 000 al, cran de 7 %', () => {
+        expect([MIN_DIST_MILKYWAY, MAX_DIST_MILKYWAY, ZOOM_STEP_MILKYWAY]).toEqual([0.5, 95000, 0.07]);
         const { rig, camera } = makeRig();
-        camera.position.set(0, 100000, 0);
+        camera.position.set(0, 80000, 0);
         let steps = 0;
         while (rig.zoomAt(0, 0, 1, { mode: 'milkyway' })) steps++;
-        expect(rig.distance()).toBeLessThanOrEqual(115000);
-        expect(rig.distance()).toBeGreaterThan(115000 / 1.15);
+        expect(rig.distance()).toBeLessThanOrEqual(95000);
+        expect(rig.distance()).toBeGreaterThan(95000 / 1.15);
         steps = 0;
         while (rig.zoomAt(0, 0, -1, { mode: 'milkyway' })) steps++;
         expect(rig.distance()).toBeGreaterThanOrEqual(0.5);
@@ -40,7 +40,7 @@ describe('CameraRig : mode Voie lactée', () => {
         const { rig, camera, controls } = makeRig();
         rig.preset('milkyway-overview');
         expect(controls.target.toArray()).toEqual([26000, 0, 0]);
-        expect(camera.position.toArray()).toEqual([26000, 90000, 52000]);
+        expect(camera.position.toArray()).toEqual([26000, 73500, 42500]);
         expect(controls.enabled).toBe(true);
         rig.preset('milkyway-neighborhood');
         expect(camera.position.toArray()).toEqual([18, 12, 24]);

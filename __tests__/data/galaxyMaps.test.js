@@ -32,7 +32,7 @@ describe('textures précalculées de la galaxie', () => {
         for (let j = 0; j < SIZE; j++) {
             for (let i = 0; i < SIZE; i++) {
                 const x = ((i + 0.5) / SIZE * 2 - 1) * EXTENT_LY, z = ((j + 0.5) / SIZE * 2 - 1) * EXTENT_LY;
-                if (Math.hypot(x, z) > 50000) expect(maps.dust[(j * SIZE + i) * 4 + 3]).toBe(0);
+                if (Math.hypot(x, z) > 50000) expect(maps.dust[(j * SIZE + i) * 4]).toBe(0);
             }
         }
     });
