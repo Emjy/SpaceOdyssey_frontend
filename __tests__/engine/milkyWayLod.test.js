@@ -6,7 +6,7 @@ describe('fondus des couches de la Voie lactée', () => {
         ['orion', 30000, 1], ['orion', 70000, 0],
         ['local', 300, 0], ['local', 2000, 1], ['local', 7000, 0],
         ['hyg', 500, 1], ['hyg', 1200, 0],
-        ['disk', 1, 1], ['disk', 150000, 1], ['bulge', 1, 1], ['bulge', 150000, 1],
+        ['disk', 1, 1], ['disk', 150000, 0.3], ['bulge', 1, 1], ['bulge', 150000, 0.15],
         ['labelsGalaxy', 30000, 1], ['labelsGalaxy', 5000, 0],
         ['labelsLocal', 50000, 1], ['labelsLocal', 120000, 0],
         ['proxima', 200, 1], ['proxima', 1000, 0],

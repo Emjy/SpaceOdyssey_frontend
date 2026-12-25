@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { renderGalaxyMaps } from './galaxyMaps.js';
 
-const SIZE = 1024;
+const SIZE = 2048;
 const OUT_DIR = new URL('../../public/textures/galaxy/', import.meta.url);
 
 await mkdir(OUT_DIR, { recursive: true });

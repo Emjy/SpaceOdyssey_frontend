@@ -4,13 +4,12 @@ import { ARMS, armAngle, modelToScene, SUN_MODEL, MODEL_UNIT_LY, SUN_TO_CENTER_L
 import { STAR_LAYER_COUNTS, STAR_LAYER_SIZES, starLayerChunks } from '../geometry/milkyWayStars';
 import { pickOnScreen } from '../input/screenPick';
 import { makeFixedSizePointsMaterial } from '../materials/fixedSizePoints';
+import { makeGalaxyVolume } from '../materials/galaxyVolume';
 import { disposeObject3D } from '../utils/dispose';
 import { layerOpacities } from './milkyWayLod';
 import { makeLabelSprite } from './neighborhoodLabels';
 
 const FRAME_BUDGET_MS = 4;
-const TEXTURE_EXTENT = 560; // unités du modèle (±56 000 al autour du centre)
-const DUST_HEIGHT = 0.4; // unités du modèle (40 al au-dessus du plan)
 const BASE_OPACITY = { background: 0.7 };
 const SYSTEM_MARKER_SIZE = 6;
 const SYSTEM_MARKER_SIZE_FAR = 2;
@@ -22,30 +21,6 @@ function detectProfile() {
     const small = window.matchMedia?.('(max-width: 768px)')?.matches;
     const weak = typeof navigator !== 'undefined' && navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4;
     return small || weak ? 'mobile' : 'desktop';
-}
-
-/** Quadrilatère couvrant la texture (coordonnées du modèle), placé dans la scène par modelToScene. */
-function makeModelPlane(texture, { additive, height = 0, renderOrder }) {
-    const E = TEXTURE_EXTENT;
-    const corners = [[-E, -E], [E, -E], [E, E], [-E, E]];
-    const positions = new Float32Array(12), uvs = new Float32Array(8);
-    corners.forEach(([x, z], i) => {
-        const p = modelToScene(x, z, height);
-        positions.set([p.x, p.y, p.z], i * 3);
-        uvs.set([(x / E + 1) / 2, (1 - z / E) / 2], i * 2); // texture retournée (flipY)
-    });
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-    geometry.setIndex([0, 1, 2, 0, 2, 3]);
-    geometry.computeBoundingSphere();
-    const material = new THREE.MeshBasicMaterial({
-        map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-        blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.renderOrder = renderOrder;
-    return mesh;
 }
 
 /** Repères aux vraies coordonnées (al, repère de la scène). */
@@ -76,7 +51,7 @@ function landmarks() {
 
 /**
  * La Voie lactée simulée, dans un seul espace continu à 1 unité = 1 al (origine au Soleil) :
- * lueur et poussière précalculées, étoiles résolues générées par tranches, systèmes NASA cliquables, repères.
+ * lumière et poussière rendues en volume, étoiles résolues générées par tranches, systèmes NASA cliquables, repères.
  */
 export class MilkyWayWorld {
     /**
@@ -107,11 +82,11 @@ export class MilkyWayWorld {
 
     build() {
         const { ctx } = this;
-        this.glow = makeModelPlane(null, { additive: true, renderOrder: 0 });
-        this.dust = makeModelPlane(null, { additive: false, height: DUST_HEIGHT, renderOrder: 3 });
-        this.root.add(this.glow, this.dust);
-        ctx.loadTexture('/textures/galaxy/glow.webp', (tex) => this.setPlaneTexture(this.glow, tex));
-        ctx.loadTexture('/textures/galaxy/dust.webp', (tex) => this.setPlaneTexture(this.dust, tex));
+        this.volume = makeGalaxyVolume({ profile: this.profile });
+        this.volume.renderOrder = 0;
+        this.root.add(this.volume);
+        ctx.loadTexture('/textures/galaxy/glow.webp', (tex) => this.setVolumeTexture('uGlow', tex));
+        ctx.loadTexture('/textures/galaxy/dust.webp', (tex) => this.setVolumeTexture('uDust', tex), undefined, { color: false });
 
         for (const [layer, count] of Object.entries(STAR_LAYER_COUNTS[this.profile])) {
             const geometry = new THREE.BufferGeometry();
@@ -122,7 +97,7 @@ export class MilkyWayWorld {
                 size: STAR_LAYER_SIZES[layer], map: ctx.sharedTextures.starSprite, opacity: BASE_OPACITY[layer] ?? 1,
             }));
             points.frustumCulled = false;
-            points.renderOrder = 1;
+            points.renderOrder = layer === 'background' ? -1 : 1; // le fond passe derrière la poussière
             this.layers.set(layer, points);
             this.filled[layer] = 0;
             this.root.add(points);
@@ -154,20 +129,20 @@ export class MilkyWayWorld {
         return this;
     }
 
-    setPlaneTexture(plane, texture) {
+    setVolumeTexture(uniform, texture) {
         if (this.disposed) { texture.dispose?.(); return; }
-        plane.material.map = texture;
-        plane.material.needsUpdate = true;
+        const { uniforms } = this.volume.material;
+        uniforms[uniform].value = texture;
+        if (texture.image?.width) uniforms.uTextureSize.value = texture.image.width;
     }
 
     layer(name) {
         return this.layers.get(name) ?? null;
     }
 
-    /** Matériau d'une couche (étoiles, 'glow' ou 'dust'). */
+    /** Matériau d'une couche (étoiles ; 'glow' et 'dust' sont le même volume). */
     layerMaterial(name) {
-        if (name === 'glow') return this.glow.material;
-        if (name === 'dust') return this.dust.material;
+        if (name === 'glow' || name === 'dust') return this.volume.material;
         return this.layers.get(name)?.material ?? null;
     }
 
@@ -213,10 +188,8 @@ export class MilkyWayWorld {
         this.generate();
         if (!camera) return;
         const o = layerOpacities(distance ?? camera.position.length());
-        this.glow.material.opacity = o.glow;
-        this.dust.material.opacity = o.dust;
-        this.glow.visible = o.glow > 0;
-        this.dust.visible = o.dust > 0;
+        this.volume.material.opacity = o.glow;
+        this.volume.visible = o.glow > 0 && !!this.volume.material.uniforms.uGlow.value && !!this.volume.material.uniforms.uDust.value;
         for (const [name, points] of this.layers) {
             const v = name === 'giants' ? o.disk : name === 'background' ? 1 : o[name];
             points.material.opacity = (BASE_OPACITY[name] ?? 1) * v;

@@ -15,11 +15,12 @@ export function layerOpacities(distanceLy) {
     const d = distanceLy;
     const outside = fadeIn(1.5, 8, d); // dans un système, le ciel n'a pas d'étiquettes
     const glow = fadeIn(2500, 11500, d); // formule de l'exemple : (d − 25) / 90 en unités de 100 al
+    const resolved = 1 - 0.7 * fadeIn(12000, 60000, d); // de loin, la lumière vient du volume : les points s'estompent
     return {
         glow,
         dust: glow,
-        disk: 1,
-        bulge: 1,
+        disk: resolved,
+        bulge: 1 - 0.85 * fadeIn(12000, 60000, d), // additifs et serrés : ils blanchiraient le cœur
         orion: fadeOut(40000, 60000, d),
         local: fadeIn(400, 1000, d) * fadeOut(4000, 6000, d),
         hyg: fadeOut(600, 1000, d),
