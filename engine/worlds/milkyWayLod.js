@@ -1,0 +1,29 @@
+/**
+ * Opacités des couches de la Voie lactée selon la distance caméra–cible (al).
+ * Fondus en smoothstep, assez larges pour ne jamais sauter entre deux crans de zoom.
+ */
+
+function smoothstep(edge0, edge1, x) {
+    const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+}
+const fadeIn = (from, to, d) => smoothstep(from, to, d);
+const fadeOut = (from, to, d) => 1 - smoothstep(from, to, d);
+
+/** @returns {{ glow, dust, disk, bulge, orion, local, hyg, labelsGalaxy, labelsLocal, proxima }} dans [0, 1] */
+export function layerOpacities(distanceLy) {
+    const d = distanceLy;
+    const glow = fadeIn(2500, 11500, d); // formule de l'exemple : (d − 25) / 90 en unités de 100 al
+    return {
+        glow,
+        dust: glow,
+        disk: 1,
+        bulge: 1,
+        orion: fadeOut(40000, 60000, d),
+        local: fadeIn(400, 1000, d) * fadeOut(4000, 6000, d),
+        hyg: fadeOut(600, 1000, d),
+        labelsGalaxy: fadeIn(15000, 25000, d),
+        labelsLocal: fadeOut(60000, 90000, d),
+        proxima: fadeOut(300, 500, d),
+    };
+}
