@@ -7,11 +7,20 @@ n'est plus utilisé : toutes les données passent par les routes `app/api/*`.
 
 | Route              | Source                                   | Cache                         |
 |--------------------|------------------------------------------|-------------------------------|
-| `/api/planets`     | api.le-systeme-solaire.net               | 1 h (+ CDN 24 h SWR)          |
-| `/api/asteroids`   | api.le-systeme-solaire.net               | 1 h (+ CDN 24 h SWR)          |
-| `/api/bodies/[id]` | api.le-systeme-solaire.net (lunes, à la demande) | 1 h                   |
+| `/api/planets`     | catalogue solaire (`lib/server/solarBodies.js`) | navigateur 1 h, CDN 24 h + SWR 7 j |
+| `/api/asteroids`   | idem                                     | idem                          |
+| `/api/moons/[planet]` | idem : toutes les lunes nommées d'une planète en une requête | idem    |
+| `/api/bodies/[id]` | idem : un corps                          | idem                          |
 | `/api/exoplanets`  | NASA Exoplanet Archive (TAP)             | mémoire 24 h + CDN 24 h       |
 | `/api/galaxies`    | OpenNGC + Wikipédia / NASA Images / NED  | ISR (≈ 12 h), enrichissement borné (8 en parallèle, timeout 5 s) |
+
+`lib/server/solarBodies.js` télécharge en **une** requête tout le catalogue d'api.le-systeme-solaire.net
+(≈ 500 Ko, mémoire 24 h). En cas de panne : dernière copie connue, sinon `data/solarFallback.json`
+(planètes et astéroïdes) ; les réponses de secours ne restent que 60 s dans le CDN. L'API écrit 0 pour une
+valeur inconnue : `normalizeBody` la retire. Les noms affichés et les titres Wikipédia viennent de `lib/bodyNames.js`.
+
+`/api/exoplanets` ne demande que les systèmes d'au moins deux planètes, sans `top N` (triée par nom, une
+limite coupait la fin de l'alphabet).
 
 Fichier statique `public/data/neighborhood.json` : ~4 060 étoiles à moins de 100 al, tirées du
 catalogue **HYG Database v4.1** (astronexus, licence **CC BY-SA 4.0**, crédit affiché dans le panneau
@@ -34,16 +43,16 @@ Repère galactique en années-lumière, Soleil à l'origine : **x vers le centre
 (matrice J2000), `PC_TO_LY = 3.26156`, `bvToColor(bv)` (indice B-V → couleur RVB).
 Toute la Voie lactée est **un seul espace** à 1 unité de scène = 1 al ; centre galactique en (26 000, 0, 0).
 
-`hooks/useSpaceData.js` charge tout en parallèle mais **n'attend que le système solaire**
-(planètes + astéroïdes) pour afficher l'app. Exoplanètes et galaxies arrivent ensuite.
+`hooks/useSpaceData.js` charge tout en parallèle et **ne bloque jamais l'affichage** :
+la scène apparaît tout de suite, les données la complètent à leur arrivée.
 
 ## Composants React
 
 - `components/HomePage.js` — page principale, état de vue (orbital / catalogue), raccourcis clavier.
 - `components/SpaceScene.js` — **adaptateur** du moteur 3D : traduit les props en appels
   `setData` / `setView` / `setMoons` / commandes, et les événements du moteur en callbacks.
-  Aucun Three.js ici ; overlay et infobulle sont mis à jour via des refs (pas de re-render par image).
-- `hooks/useMoonBodies.js` — lunes de la planète hôte, complétées par `/api/bodies/[id]`.
+  Aucun Three.js ici ; l'infobulle est mise à jour via des refs (pas de re-render par image).
+- `hooks/useMoonBodies.js` — lunes de la planète hôte, complétées par `/api/moons/[planet]`.
 - `components/catalog/` — vue catalogue : `CatalogView` (niveaux, synchronisation avec la navigation),
   `StarsLevel` (tri / recherche / filtres), `CarouselRow`, `BodyVisual`, `GalaxyVisual`,
   `exoPlanetCanvas`, `visuals` (couleurs, classes spectrales), `scale` (échelles, formats),
@@ -69,9 +78,11 @@ JavaScript pur : **ni React, ni appel réseau** (les textures sont chargées dep
 engine/
   SpaceEngine.js          façade publique (seul point d'entrée de l'interface)
   config.js               constantes (échelles, caméra, animations, PLANET_DATA)
-  core/                   events.js (Emitter), RenderLoop.js (FPS adaptatif), createRenderer.js
+  core/                   events.js (Emitter), RenderLoop.js (FPS adaptatif), createRenderer.js,
+                          AdaptiveResolution.js (baisse la résolution si l'appareil peine)
   camera/                 CameraRig.js (vues, distance, suivi, zoom, plans de coupe), CameraFlight.js
-                          (vols en distance logarithmique), GalaxyTransition.js (plongée vers un système),
+                          (vols), zoomPath.js (trajectoire de van Wijk et Nuij), ContinuousZoom.js (molette et
+                          pincement, de la galaxie à une lune), scaleBridge.js (passage d'échelle),
                           StarTravel.js (vol d'étoile en étoile), focus.js (distances liées à la sélection)
   input/                  PointerInput.js (survol, clic, glisser, molette, pincement),
                           sceneInteraction.js (gestes → actions du moteur), screenPick.js (prise écran)
@@ -93,7 +104,7 @@ engine.setData({ planets, asteroids, starSystems, galaxies, neighborhood: { star
 engine.setView({ system, galaxyKey, externalGalaxy, selection: { planet, moon, asteroid },
                  showHabitableZone, paused });       // partiel ; system null = Voie lactée
 engine.flyToView(name);                              // 'overview' | 'edge' | 'sun' | 'neighborhood'
-engine.goToSystem(id);                               // vol vers un système puis plongée (select galaxy-star)
+engine.goToSystem(id);                               // un seul vol jusqu'au système (select galaxy-star en route)
 engine.choosePick(id); engine.closePickList();       // liste de choix
 engine.on('pickList', (list) => …);                  // { x, y, items: [{ systemId, name, distanceLy }] } ou null
 engine.travelTo(entryId); engine.cancelTravel();     // vol vers une étoile HYG ou un système (Voie lactée)
@@ -104,10 +115,26 @@ engine.setMoons({ hostPlanet, moons, count });       // appliqué à l'image sui
 engine.resetView(); engine.topView(); engine.sideView(); engine.focusStar();
 engine.on('select', ({ type, id, systemId, parentId }) => …);   // renvoie un désabonnement
 engine.on('proximityPlanet', (id) => …);
-engine.on('overlay', (opacity) => …);                // voile des transitions
+engine.on('leave', ({ to }) => …);                   // zoom arrière : 'planet' | 'system' | 'galaxy'
+engine.zoomBy(steps);                                // zoom au clavier
 engine.on('tooltip', (tip) => …);                    // { text, x, y } ou null
 engine.dispose();                                    // libère tout, retire le canvas
 ```
+
+### Vue unique : de la galaxie à une lune
+
+Aucune coupure ni fondu au noir entre la Voie lactée et un système.
+
+- **Deux scènes, une image** : `engine.sky` (Voie lactée et étoiles, 1 unité = 1 al) puis, après `clearDepth`,
+  `engine.scene` (système visité). Les deux caméras sont équivalentes, à deux échelles
+  (`SYSTEM_UNITS_PER_LY`, `scaleBridge.js`) : la précision des nombres reste bonne partout.
+- **Passage** : le système apparaît à moins de 30 al de son étoile, s'ouvre (`select` `galaxy-star`) sous
+  ~0,92 al et se referme (`leave` `{ to: 'galaxy' }`) vers 1 al. L'image est la même avant et après.
+- **`ContinuousZoom`** : les crans vont dans une réserve consommée en douceur (7 % par cran dans la galaxie) ;
+  le pincement suit les doigts. Le zoom s'accroche à l'astre sous le curseur ; de loin, le Soleil est prioritaire
+  car des milliers d'étoiles tiennent dans les mêmes pixels.
+- **Tactile** : un doigt tourne autour de la cible, deux doigts zooment et déplacent.
+- **Interruption** : tout geste reprend la main sur un vol en cours.
 
 ### Voie lactée : un seul espace
 
@@ -122,11 +149,11 @@ engine.dispose();                                    // libère tout, retire le 
   80 000 sur téléphone.
 - **Fondus** (`milkyWayLod.js`, `layerOpacities(distance)`) : chaque couche apparaît ou s'efface selon la
   distance caméra–cible ; de près, les étoiles HYG (`NeighborhoodWorld`) prennent le relais.
-- **Caméra** : zoom multiplicatif ancré au curseur entre 0,5 et 150 000 al, déplacement au glisser,
+- **Caméra** : zoom multiplicatif ancré à l'astre visé, déplacement au glisser à la souris,
   plans near/far adaptés à la distance ; vues larges reculées sur écran étroit.
-- **Prise** : en espace écran (`screenPick.js`, rayon 14 px) ; un système → vol puis plongée, plusieurs
+- **Prise** : en espace écran (`screenPick.js`, rayon 14 px) ; un système → vol jusqu'à lui, plusieurs
   → `pickList`.
-- **Vols** : `CameraFlight` interpole la distance en logarithme (durée 1,2 à 4,5 s).
+- **Vols** : `CameraFlight` suit `zoomPath` (vitesse apparente constante, durée 1,2 à 6,5 s).
 - **Galaxies externes** : `ExternalGalaxyWorld` affiche seulement leur image.
 
 ### Étoiles proches (HYG)

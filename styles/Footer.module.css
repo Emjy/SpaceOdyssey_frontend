@@ -1,9 +1,0 @@
-.footer {
-    display: flex;
-    align-items: flex-start;
-    flex-direction: column;
-    position: absolute;
-    bottom: 0;
-    height: 2em;
-    width: 100%; 
-}

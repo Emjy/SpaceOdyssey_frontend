@@ -2,13 +2,14 @@ import { parseExoplanetSystems } from '../../../lib/exoplanetUtils';
 
 const NASA_TAP = 'https://exoplanetarchive.ipac.caltech.edu/TAP/sync';
 
-// 5000 lignes triées par hostname → ~300-400 systèmes multi-planètes
-const SQL = `select top 5000
+// Seuls les systèmes d'au moins 2 planètes sont affichés : le filtre est fait par la NASA (≈ 2 500 lignes),
+// sans limite « top N » — triée par nom, elle coupait l'alphabet avant TRAPPIST-1 et les WASP.
+const SQL = `select
 pl_name,hostname,pl_rade,pl_bmasse,pl_orbper,pl_orbsmax,pl_eqt,
 st_teff,st_rad,st_mass,st_lum,st_spectype,sy_dist,st_age,st_rotp,
 ra,dec,hd_name,hip_name
 from pscomppars
-where pl_rade is not null and st_teff is not null and pl_orbsmax is not null
+where pl_rade is not null and st_teff is not null and pl_orbsmax is not null and sy_pnum > 1
 order by hostname asc`;
 
 // Cache mémoire : évite de re-fetcher la NASA à chaque requête en dev
@@ -29,6 +30,7 @@ export async function GET() {
         const res = await fetch(url, {
             cache: 'no-store',
             headers: { 'Accept': 'application/json' },
+            signal: AbortSignal.timeout(20000),
         });
 
         if (!res.ok) throw new Error(`NASA TAP ${res.status}`);
@@ -47,7 +49,6 @@ export async function GET() {
     } catch (err) {
         console.error('Exoplanet API error:', err.message);
         // Retourne le cache périmé plutôt que vide si disponible
-        if (memCache) return Response.json(memCache, { status: 200 });
-        return Response.json([], { status: 200 });
+        return Response.json(memCache ?? [], { headers: { 'Cache-Control': 'public, s-maxage=60' } });
     }
 }

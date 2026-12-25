@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { PLANET_DATA, GALAXY_IDLE_FPS, SOLAR_SYSTEM_IDLE_FPS } from './config';
+import { PLANET_DATA, GALAXY_IDLE_FPS, SOLAR_SYSTEM_IDLE_FPS, SOLAR_SYSTEM_DEFAULT_POSITION } from './config';
 import { Emitter } from './core/events';
 import { RenderLoop } from './core/RenderLoop';
 import { createRenderer } from './core/createRenderer';
-import { CameraRig, MIN_DIST_MILKYWAY } from './camera/CameraRig';
+import { CameraRig, MIN_DIST_MILKYWAY, clipPlanesFor } from './camera/CameraRig';
 import { CameraFlight } from './camera/CameraFlight';
-import { GalaxyTransition } from './camera/GalaxyTransition';
+import { ContinuousZoom } from './camera/ContinuousZoom';
+import { AdaptiveResolution } from './core/AdaptiveResolution';
+import { SYSTEM_UNITS_PER_LY, toSystem, toGalaxy, matchCamera } from './camera/scaleBridge';
+import { zoomPath } from './camera/zoomPath';
 import { PointerInput } from './input/PointerInput';
 import { createSceneInteraction } from './input/sceneInteraction';
 import { makeStarSpriteTexture, makeSelectionRingTexture } from './materials/sprites';
@@ -28,8 +31,19 @@ import { isTestMode, now as clockNow } from '../lib/testMode';
 const EMPTY_SELECTION = { planet: null, moon: null, asteroid: null };
 /** Distance de vue (al) à l'arrivée d'un vol dans le voisinage. */
 const TRAVEL_VIEW_DISTANCE_LY = 3;
-/** Distance (al) à laquelle un vol s'arrête devant un système, avant la plongée. */
-const SYSTEM_VIEW_DISTANCE_LY = 30;
+/** Sous cette distance (al) d'une étoile, son système est dessiné dans la Voie lactée… */
+const SYSTEM_VISIBLE_LY = 30;
+/** … et sous celle-ci, l'interface l'ouvre (menus, fiche, gestes). La sortie est à 1 al : pas d'aller-retour. */
+const SYSTEM_ENTER_LY = 0.92;
+/** Vue d'ensemble d'un système, en al : arrivée d'un vol. */
+const SYSTEM_VIEW = new THREE.Vector3(SOLAR_SYSTEM_DEFAULT_POSITION.x, SOLAR_SYSTEM_DEFAULT_POSITION.y, SOLAR_SYSTEM_DEFAULT_POSITION.z)
+    .divideScalar(SYSTEM_UNITS_PER_LY);
+/** L'interface n'a pas ouvert le système demandé : on rend la main. */
+const ENTER_TIMEOUT_MS = 2000;
+/** Durée du glissement de la caméra vers un nouvel objet. */
+const FOLLOW_MS = 1100;
+const STARFIELD_OPACITY = 0.92;
+const ORIGIN = new THREE.Vector3();
 const FLY_VIEWS = ['overview', 'edge', 'sun', 'neighborhood'];
 
 /**
@@ -38,14 +52,17 @@ const FLY_VIEWS = ['overview', 'edge', 'sun', 'neighborhood'];
  * L'interface pousse des données (`setData`, `setMoons`), un état de vue (`setView`) et des
  * commandes de caméra (`resetView`, `topView`, `sideView`, `focusStar`). Le moteur renvoie :
  * - `'select'` `{ type: 'planet'|'moon'|'asteroid'|'star'|'galaxy-star', id, systemId?, parentId? }` ;
+ * - `'leave'` `{ to: 'planet'|'system'|'galaxy' }` : le zoom arrière rend la sélection au niveau du dessus ;
  * - `'proximityPlanet'` `(id | null)` : planète du système solaire à moins de 10 unités ;
- * - `'overlay'` `(0..1)` : voile noir des transitions ;
  * - `'tooltip'` `({ text, x, y } | null)` ;
  * - `'pickList'` `({ x, y, items: [{ systemId, name, distanceLy }] } | null)` : plusieurs systèmes sous le clic ;
  * - `'neighborhoodEntries'` : entrées de recherche (étoiles HYG et systèmes).
  *
  * Sans système ouvert (`view.system == null`) et hors galaxie externe, la scène est la Voie lactée :
  * un seul espace à 1 unité = 1 al, origine au Soleil (MilkyWayWorld + étoiles HYG de NeighborhoodWorld).
+ *
+ * Vue unique : la Voie lactée (`sky`) est dessinée d'abord, puis le système proche (`scene`) par-dessus,
+ * avec deux caméras équivalentes à deux échelles (scaleBridge). La caméra principale est celle du mode courant.
  */
 export class SpaceEngine {
     /**
@@ -59,15 +76,21 @@ export class SpaceEngine {
         this.emitter = new Emitter();
         this.view = { system: null, galaxyKey: null, selection: EMPTY_SELECTION, externalGalaxy: null, showHabitableZone: true, paused: false };
         this.data = { planets: [], asteroids: [], starSystems: [], galaxies: [] };
-        this.overlay = 0;
         this.proximityPlanet = null;
         this.moonParams = { hostPlanet: null, moons: [], count: 0 };
         this.moonsDirty = false;
 
-        this.scene = new THREE.Scene();
+        this.scene = new THREE.Scene();  // système visité, ou galaxie externe
+        this.sky = new THREE.Scene();    // Voie lactée et étoiles proches
         this.camera = new THREE.PerspectiveCamera(50, 1, 0.005, 2000);
         this.rendererHandle = rendererFactory(container);
         this.renderer = this.rendererHandle.renderer;
+        this.renderer.autoClear = false; // deux passes par image
+        this.otherCamera = this.camera.clone(); // caméra de l'autre échelle
+        this.nearSystemId = null; // système dessiné à l'approche
+        this.entering = null;     // système demandé à l'interface : { id, since }
+        this.arriving = false;    // le système vient de s'ouvrir sous la caméra : ne pas la replacer
+        this.starPos = new THREE.Vector3(); // étoile du système visité (al)
 
         this.controls = new OrbitControls(this.camera, this.renderer.domElement);
         this.controls.enableZoom = false; // zoom vers le curseur géré par CameraRig
@@ -80,12 +103,21 @@ export class SpaceEngine {
         this.controls.addEventListener('start', this.onControlsStart);
         this.controls.addEventListener('change', this.onControlsInteraction);
         this.rig = new CameraRig(this.camera, this.controls);
-        this.transition = new GalaxyTransition(this.camera, this.controls);
+
+        this.zoom = new ContinuousZoom(this);
+        this.keepDistance = false;   // la prochaine sélection garde la distance courante (zoom arrière)
+        this.followLag = new THREE.Vector3(); // écart cible–objet suivi, résorbé en douceur
+        this.followed = null;
+        this.resolution = this.renderer.setPixelRatio && new AdaptiveResolution({
+            ratio: this.renderer.getPixelRatio?.() ?? 1,
+            apply: (ratio) => this.renderer.setPixelRatio(ratio),
+        });
 
         const selectionRing = makeSelectionRingTexture();
         selectionRing.userData.shared = true;
         this.sharedTextures = { starSprite: makeStarSpriteTexture(), selectionRing };
-        this.scene.add(makeStarfield(this.sharedTextures.starSprite));
+        this.starfield = makeStarfield(this.sharedTextures.starSprite);
+        this.scene.add(this.starfield);
 
         this.ctx = {
             scene: this.scene,
@@ -102,11 +134,14 @@ export class SpaceEngine {
         this.scene.add(ambient, starLight);
         this.solar = new SolarSystemWorld(this.ctx);
         this.moons = new MoonSystem(this.ctx);
-        this.neighborhood = new NeighborhoodWorld(this.ctx);
-        this.milkyWay = new MilkyWayWorld(this.ctx).build();
+        const skyCtx = { ...this.ctx, scene: this.sky };
+        this.neighborhood = new NeighborhoodWorld(skyCtx);
+        this.milkyWay = new MilkyWayWorld(skyCtx).build();
         this.flight = new CameraFlight();
         this.flightThen = null;
+        this.flightSystem = null; // système de destination du vol en cours
         this.lastSystemId = null;
+        this.leaving = false;     // sortie d'un système au zoom arrière
         this.pickList = null;
         this.size = { width: 1, height: 1 };
         this.travel = new StarTravel();
@@ -117,7 +152,7 @@ export class SpaceEngine {
             ...(scheduler ? { scheduler } : {}),
             now,
             idleFps: GALAXY_IDLE_FPS,
-            isActive: () => this.input.isDown || this.transition.active || this.travel.active || this.flight.active,
+            isActive: () => this.input.isDown || this.entering !== null || this.travel.active || this.flight.active || this.zoom.active,
         });
         this.interaction = createSceneInteraction(this);
         this.input = new PointerInput(container, { camera: this.camera, ...this.interaction });
@@ -235,6 +270,10 @@ export class SpaceEngine {
         this.solar.setSelection(next.selection);
         this.exo?.setSelection(next.selection.planet);
         applySelectionFocus(this, prev.selection, next.selection);
+        if (this.keepDistance) {
+            this.rig.holdDistance();
+            this.keepDistance = false;
+        }
         if (next.selection.moon !== prev.selection.moon) this.moonsDirty = true;
 
         if (milkyWayChanged || next.system !== prev.system) this.applyModeCamera();
@@ -242,11 +281,11 @@ export class SpaceEngine {
         this.loop.boost(); // 60 FPS pendant les mouvements de caméra qui suivent un changement de vue
     }
 
-    /** Vue d'ensemble du système visité (sans effet pendant une transition). */
+    /** Vue d'ensemble du système visité (sans effet pendant l'arrivée). */
     focusStar() {
-        if (this.transition.active) return;
+        if (this.arriving) return; // arrivée au zoom : la caméra est déjà où il faut
+        this.zoom.cancel();
         this.rig.preset('solar-default');
-        this.setOverlay(0);
     }
 
     /** Vue orbitale au-dessus de la cible ; dans la Voie lactée, vol vers la vue d'ensemble. */
@@ -262,9 +301,8 @@ export class SpaceEngine {
     sideView() { this.applyPreset('side'); }
 
     applyPreset(name, options) {
+        this.zoom.cancel();
         this.rig.preset(name, options);
-        this.transition.cancel();
-        this.setOverlay(0);
         this.loop.boost();
     }
 
@@ -300,32 +338,71 @@ export class SpaceEngine {
     }
 
     startFlight(toPos, toTarget, then) {
+        this.zoom.cancel();
         this.cancelTravel();
-        this.transition.cancel();
         this.closePickList();
         this.emitter.emit('tooltip', null);
         this.flight.start({
             fromPos: this.camera.position, fromTarget: this.controls.target, toPos, toTarget, now: this.now(),
         });
         this.flightThen = then;
+        this.flightSystem = null;
         this.loop.boost();
     }
 
     /**
-     * Vol jusqu'à ~30 al d'un système (direction de vue conservée), puis plongée et `select` galaxy-star.
+     * Vol continu jusqu'à la vue d'ensemble d'un système, qui s'ouvre à l'arrivée (`select` galaxy-star).
      * `'solar'` : le Soleil, à l'origine.
      */
     goToSystem(systemId) {
         if (!this.isMilkyWayMode()) return false;
         const star = this.milkyWay.getSystemPosition(systemId);
         if (!star) return false;
-        const dir = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
-        if (dir.lengthSq() === 0) dir.set(0.5, 0.4, 0.77);
-        const toPos = star.clone().add(dir.setLength(SYSTEM_VIEW_DISTANCE_LY));
-        this.startFlight(toPos, star, () => {
-            if (this.transition.startApproach(star, systemId)) this.setOverlay(0);
-        });
+        this.startFlight(star.clone().add(SYSTEM_VIEW), star, () => this.enterSystem(systemId));
+        this.flightSystem = systemId;
+        this.updateNearSystem(); // système quitté encore visible, sinon celui d'arrivée est construit tout de suite
         return true;
+    }
+
+    /** Demande à l'interface d'ouvrir le système sous la caméra ; l'image ne change pas. */
+    enterSystem(systemId) {
+        if (this.entering) return;
+        this.setNearSystem(systemId);
+        this.zoom.cancel();
+        this.entering = { id: systemId, since: this.now() };
+        this.emitter.emit('tooltip', null);
+        this.emitter.emit('select', { type: 'galaxy-star', id: systemId, systemId });
+    }
+
+    /** Zoom avant vers une étoile à planètes : son système apparaît, puis s'ouvre. */
+    approachSystem(systemId) {
+        const star = this.milkyWay.getSystemPosition(systemId);
+        const distance = star ? this.camera.position.distanceTo(star) : Infinity;
+        if (distance < SYSTEM_VISIBLE_LY) this.setNearSystem(systemId);
+        if (distance < SYSTEM_ENTER_LY) this.enterSystem(systemId);
+    }
+
+    /** Un geste de zoom reprend la main pendant un vol. */
+    interruptFlight() {
+        if (!this.flight.active && !this.travel.active) return;
+        this.flight.cancel();
+        this.flightThen = null;
+        this.cancelTravel();
+        this.controls.enabled = true;
+        this.rig.applyMilkyWayControls();
+        this.rig.holdDistance();
+        if (this.nearSystemId) this.approachSystem(this.nearSystemId);
+    }
+
+    setNearSystem(id) {
+        if (this.nearSystemId === id) return;
+        this.nearSystemId = id;
+        this.syncExoSystem();
+    }
+
+    /** Zoom d'un pas au centre de l'écran (clavier) ; step > 0 : recule. */
+    zoomBy(step) {
+        this.interaction.onZoom(0, 0, step);
     }
 
     openPickList(list) {
@@ -356,11 +433,14 @@ export class SpaceEngine {
         if (!entry || (entry.id === entryId && entry.systemId === entryId && !entryId.startsWith('hyg:'))) {
             return this.goToSystem(entryId);
         }
+        if (entry.systemId) return this.goToSystem(entry.systemId); // étoile à planètes : jusqu'à son système
+        this.zoom.cancel();
         this.flight.cancel();
         this.flightThen = null;
-        const from = this.travel.active ? this.travel.position.clone() : this.controls.target.clone();
+        const from = this.controls.target.clone();
         this.travelOffset.subVectors(this.camera.position, this.controls.target);
-        this.travel.start(from, entry, this.now());
+        this.travelPath = zoomPath(this.travelOffset.length(), TRAVEL_VIEW_DISTANCE_LY, from.distanceTo(entry.position));
+        this.travel.start(from, entry, this.now(), THREE.MathUtils.clamp(560 * this.travelPath.length, 1200, 6000));
         this.emitter.emit('tooltip', null);
         this.loop.boost();
         return true;
@@ -386,52 +466,62 @@ export class SpaceEngine {
         });
     }
 
-    /** Caméra à l'entrée d'un mode : Voie lactée, arrivée animée après une approche, ou vue d'ensemble. */
+    /** Caméra à l'entrée d'un mode : Voie lactée, système ouvert sous la caméra (rien ne bouge), ou vue d'ensemble. */
     applyModeCamera() {
         this.emitter.emit('tooltip', null);
+        this.zoom.cancel();
+        const entered = this.entering?.id ?? null;
+        this.entering = null;
         if (this.view.externalGalaxy && this.view.system == null) return; // vue posée par 'external-galaxy'
         if (this.isMilkyWayMode()) {
-            this.transition.cancel();
-            this.setOverlay(0);
             this.placeMilkyWayCamera();
             return;
         }
+        this.leaving = false;
+        this.starPos.copy(this.milkyWay.getSystemPosition(this.view.system) ?? ORIGIN);
         this.rig.applySystemControls();
-        if (this.transition.awaitingSystem) {
-            this.rig.preset('intro');
-            this.transition.beginArrival();
-            this.rig.setDistances({ target: this.transition.introEnd.length() });
-            this.setOverlay(1);
+        if (entered !== this.view.system) {
+            this.rig.preset('solar-default');
             return;
         }
-        this.transition.cancel(); // un changement de système interrompt une approche en cours
-        this.rig.preset('solar-default');
-        this.setOverlay(0);
+        const { camera, controls } = this;
+        toSystem(camera.position, this.starPos, camera.position);
+        toSystem(controls.target, this.starPos, controls.target);
+        controls.enabled = true;
+        this.rig.holdDistance();
+        controls.update();
+        this.arriving = true;
     }
 
-    /** Retour dans la Voie lactée : à ~30 al du dernier système quitté (direction conservée), sinon vue d'ensemble. */
+    /**
+     * Retour dans la Voie lactée depuis un système : même image, à l'autre échelle. Au zoom arrière, le geste
+     * continue ; depuis le menu (caméra encore près de l'étoile), la caméra recule jusqu'à la vue d'ensemble.
+     */
     placeMilkyWayCamera() {
-        const star = this.lastSystemId ? this.milkyWay.getSystemPosition(this.lastSystemId) : null;
+        const id = this.lastSystemId;
         this.lastSystemId = null; // consommé : un retour suivant repart de la vue d'ensemble
+        const star = id ? this.milkyWay.getSystemPosition(id) : null;
         if (!star) {
             this.rig.preset('milkyway-overview');
             return;
         }
-        const dir = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
-        if (dir.lengthSq() === 0) dir.set(0.5, 0.4, 0.77);
-        this.camera.up.set(0, 1, 0);
-        this.controls.target.copy(star);
-        this.camera.position.copy(star).add(dir.setLength(SYSTEM_VIEW_DISTANCE_LY));
-        this.camera.lookAt(star);
+        const { camera, controls } = this;
+        const zoomedOut = this.leaving;
+        this.leaving = false;
+        toGalaxy(camera.position, star, camera.position);
+        toGalaxy(controls.target, star, controls.target);
+        camera.up.set(0, 1, 0);
         this.rig.applyMilkyWayControls();
         this.rig.holdDistance();
         this.rig.updateClipPlanes();
-        this.controls.update();
+        controls.update();
+        this.setNearSystem(id);
+        if (!zoomedOut) this.flyToView('overview');
     }
 
     /** Un seul exo-système vivant : celui de view.system (les autres sont libérés). */
     syncExoSystem() {
-        const id = this.view.system;
+        const id = this.view.system ?? this.nearSystemId;
         const system = id && id !== 'solar' ? this.data.starSystems.find((sys) => sys.id === id) ?? null : null;
         if (this.exo && this.exo.system === system) return; // même objet : rien n'a changé
         if (this.exo) {
@@ -459,68 +549,132 @@ export class SpaceEngine {
         if (this.view.selection.moon) focusMoon(this, this.view.selection.moon);
     }
 
-    setOverlay(opacity) {
-        const value = THREE.MathUtils.clamp(opacity, 0, 1);
-        if (value === this.overlay) return;
-        this.overlay = value;
-        this.emitter.emit('overlay', value);
-    }
-
     /** Objets cliquables du mode courant. */
     getInteractiveObjects() {
-        if (this.isMilkyWayMode()) return this.neighborhood.points?.visible ? this.neighborhood.getInteractiveObjects() : [];
+        if (this.isMilkyWayMode()) return []; // prise à l'écran (sceneInteraction)
         if (this.view.system == null) return []; // galaxie externe : image fixe
         if (this.exo) return this.exo.getInteractiveObjects();
         if (this.view.system === 'solar') return [...this.solar.getInteractiveObjects(), ...this.moons.getInteractiveObjects()];
         return [];
     }
 
-    /** Ambiance faible en gros plan (côté nuit), plus forte en vue d'ensemble. */
-    updateAmbient() {
-        this.ambient.intensity = ambientForDistance(this.camera.position.distanceTo(this.controls.target));
+    /** Ambiance faible en gros plan (côté nuit), plus forte en vue d'ensemble ; `distance` en unités du système. */
+    updateAmbient(distance) {
+        this.ambient.intensity = ambientForDistance(distance);
+        // fond d'étoiles : un cube autour du système, effacé avant que la caméra n'en sorte
+        const opacity = STARFIELD_OPACITY * (1 - THREE.MathUtils.smoothstep(distance, 200, 330));
+        this.starfield.material.opacity = opacity;
+        this.starfield.visible = opacity > 0;
     }
 
     renderFrame(frame) {
         this.flushMoons();
-        const milkyWayMode = this.isMilkyWayMode();
-        const galaxyMode = this.view.system == null;
-        this.galaxy.setVisible(galaxyMode && !milkyWayMode);
-        this.milkyWay.setVisible(milkyWayMode);
-        this.solar.setVisible(!galaxyMode && this.view.system === 'solar');
-        this.exo?.setVisible(!galaxyMode);
-        this.neighborhood.setVisible(milkyWayMode);
-
-        if (milkyWayMode) {
-            this.updateMilkyWay(frame);
-        } else if (galaxyMode) {
-            this.galaxy.update(frame);
-            this.controls.enabled = false;
-            this.setOverlay(0);
-        } else if (this.transition.phase === 'solar-arrival') {
-            const { overlay, arrived } = this.transition.update(frame);
-            this.setOverlay(overlay);
-            if (arrived) {
-                const entry = this.findPlanetEntry(this.view.selection.planet);
-                if (!entry || !this.rig.focusOn(entry.mesh)) this.rig.holdDistance();
-            }
-        } else {
-            this.controls.enableRotate = true;
-            this.controls.enablePan = false;
-            this.updateSystems(frame);
-        }
-        this.controls.update();
-        this.updateAmbient();
-        this.renderer.render(this.scene, this.camera);
+        if (this.entering && frame.now - this.entering.since > ENTER_TIMEOUT_MS) this.entering = null;
+        if (this.isMilkyWayMode()) this.renderMilkyWay(frame);
+        else if (this.view.system == null) this.renderExternalGalaxy(frame);
+        else this.renderSystem(frame);
+        this.arriving = false;
+        if (frame.interactive) this.resolution?.sample(frame.deltaMs);
         if (isTestMode() && window.__SPACE_TEST__) {
             window.__SPACE_TEST__.ready = true;
             window.__SPACE_TEST__.engine = this; // scénarios de parité (liste de choix)
         }
     }
 
-    /**
-     * Voie lactée : vol de caméra, plongée vers un système, vol vers une étoile HYG, ou navigation libre ;
-     * puis fondus des couches et plans de coupe adaptés à la distance.
-     */
+    showWorlds({ sky, systemId = null, external = false }) {
+        this.milkyWay.setVisible(sky);
+        this.neighborhood.setVisible(sky);
+        this.galaxy.setVisible(external);
+        this.solar.setVisible(systemId === 'solar');
+        this.exo?.setVisible(this.exo.system.id === systemId);
+    }
+
+    /** Le ciel d'abord, puis la scène proche par-dessus (profondeurs indépendantes). */
+    draw(skyCamera, systemCamera) {
+        const { renderer } = this;
+        renderer.clear?.();
+        if (skyCamera) renderer.render(this.sky, skyCamera);
+        if (!systemCamera) return;
+        renderer.clearDepth?.();
+        renderer.render(this.scene, systemCamera);
+    }
+
+    renderExternalGalaxy(frame) {
+        this.showWorlds({ sky: false, external: true });
+        this.galaxy.update(frame);
+        this.controls.enabled = false;
+        this.controls.update();
+        this.updateAmbient(0);
+        this.draw(null, this.camera);
+    }
+
+    renderMilkyWay(frame) {
+        this.updateMilkyWay(frame);
+        if (!this.isMilkyWayMode()) { this.renderSystem(frame); return; } // système ouvert pendant l'événement
+        this.controls.update();
+        const { camera, otherCamera } = this;
+        const star = this.updateNearSystem();
+        this.showWorlds({ sky: true, systemId: star && this.nearSystemId });
+        if (!star) { this.draw(camera, null); return; }
+
+        matchCamera(otherCamera, camera);
+        toSystem(camera.position, star, otherCamera.position);
+        const distance = otherCamera.position.length();
+        otherCamera.near = Math.max(0.005, distance / 2000);
+        otherCamera.far = distance + 2000;
+        otherCamera.updateProjectionMatrix();
+        otherCamera.updateMatrixWorld();
+        this.updateAmbient(distance);
+        this.updateBodies(frame, { textures: !this.flight.active });
+        this.draw(camera, otherCamera);
+    }
+
+    renderSystem(frame) {
+        this.showWorlds({ sky: true, systemId: this.view.system });
+        this.controls.enableRotate = true;
+        this.controls.enablePan = false;
+        this.updateSystems(frame);
+        if (this.view.system == null) return; // système quitté : la caméra est en al, image suivante
+        this.controls.update();
+        const { camera, otherCamera } = this;
+        this.updateAmbient(this.rig.distance());
+
+        matchCamera(otherCamera, camera);
+        toGalaxy(camera.position, this.starPos, otherCamera.position);
+        const distance = this.rig.distance() / SYSTEM_UNITS_PER_LY;
+        Object.assign(otherCamera, clipPlanesFor(distance));
+        otherCamera.updateProjectionMatrix();
+        otherCamera.updateMatrixWorld();
+        this.updateSky(frame, otherCamera, distance);
+        this.draw(otherCamera, camera);
+    }
+
+    /** Position (al) de l'étoile dont le système se dessine dans la Voie lactée ; null si aucune n'est assez proche. */
+    updateNearSystem() {
+        const near = (id) => {
+            const star = id && this.milkyWay.getSystemPosition(id);
+            return star && this.camera.position.distanceTo(star) < SYSTEM_VISIBLE_LY ? star : null;
+        };
+        const current = near(this.nearSystemId);
+        if (current) return current;
+        if (this.flight.active && this.flightSystem) {
+            this.setNearSystem(this.flightSystem);
+            return near(this.flightSystem);
+        }
+        const sun = near('solar');
+        this.setNearSystem(sun ? 'solar' : null);
+        return sun;
+    }
+
+    /** Couches de la Voie lactée vues par `camera`, à `distance` al de sa cible. */
+    updateSky(frame, camera, distance) {
+        const { hyg, labelsStars } = layerOpacities(distance);
+        this.neighborhood.setOpacity(hyg, labelsStars);
+        this.neighborhood.update(frame, camera);
+        this.milkyWay.update(frame, camera, { distance });
+    }
+
+    /** Vol de caméra, vol vers une étoile HYG, ou navigation libre ; puis fondus et plans de coupe selon la distance. */
     updateMilkyWay(frame) {
         if (this.flight.active) {
             const step = this.flight.step(frame.now);
@@ -535,29 +689,23 @@ export class SpaceEngine {
                 this.flightThen = null;
                 then?.();
             }
-        } else if (this.transition.phase === 'galaxy-approach') {
-            const { overlay, done } = this.transition.update(frame);
-            this.setOverlay(overlay);
-            if (done) this.emitter.emit('select', { type: 'galaxy-star', id: done, systemId: done });
-        } else {
+        } else if (!this.entering) {
             this.controls.enabled = true;
-            this.setOverlay(0);
             this.updateNeighborhoodTravel(frame);
         }
-        const distance = this.rig.distance();
-        this.neighborhood.setOpacity(layerOpacities(distance).hyg);
-        this.neighborhood.update(frame, this.camera);
-        this.milkyWay.update(frame, this.camera, { distance });
+        // l'interface peut ouvrir le système pendant l'événement : la caméra n'est alors plus en al
+        if (!this.isMilkyWayMode()) return;
         this.rig.updateClipPlanes();
+        this.updateSky(frame, this.camera, this.rig.distance());
     }
 
     /** Vol vers une étoile HYG (la cible se déplace, la caméra se rapproche), sinon navigation libre. */
     updateNeighborhoodTravel(frame) {
         const step = this.travel.update(frame.now);
         if (step) {
-            const len = THREE.MathUtils.lerp(this.travelOffset.length(), TRAVEL_VIEW_DISTANCE_LY, step.progress);
-            this.controls.target.copy(step.position);
-            this.camera.position.copy(step.position).add(this.travelOffset.clone().setLength(len));
+            const { fraction, distance } = this.travelPath.at(step.eased);
+            this.controls.target.lerpVectors(this.travel.from, step.target.position, step.done ? 1 : fraction);
+            this.camera.position.copy(this.controls.target).add(this.travelOffset.clone().setLength(step.done ? TRAVEL_VIEW_DISTANCE_LY : distance));
             if (step.done) {
                 this.rig.holdDistance();
                 this.emitter.emit('travel', null);
@@ -566,24 +714,38 @@ export class SpaceEngine {
                 this.emitter.emit('travel', { id: step.target.id, name: step.target.name, progress: step.progress, traveledLy: step.traveledLy, totalLy: step.totalLy });
             }
         } else {
+            this.zoom.update(frame);
+            if (!this.isMilkyWayMode() || this.entering) return;
             this.rig.update(frame, { minDist: MIN_DIST_MILKYWAY, free: true });
         }
     }
 
-    updateSystems(frame) {
+    /** Étoile, planètes et lunes du système dessiné. */
+    updateBodies(frame, options) {
         const star = this.exo?.getStar() ?? this.solar.getStar();
         if (star) animateStar(star, this.starLight, frame.now, frame.deltaFrames);
         this.solar.update(frame);
-        this.exo?.update(frame);
+        this.exo?.update(frame, options);
         this.moons.update(frame, star?.getWorldPosition(this.tmpStarPos ??= new THREE.Vector3()));
-        this.followSelection();
+    }
+
+    updateSystems(frame) {
+        this.updateBodies(frame);
+        this.zoom.update(frame);
+        if (this.view.system == null) return;
+        this.followSelection(frame);
         this.updateProximity();
         const { planet, moon, asteroid } = this.view.selection;
-        this.rig.update(frame, { minDist: this.getMinDistance(), instant: !!moon, free: !planet && !moon && !asteroid });
+        this.rig.update(frame, { minDist: this.getMinDistance(), free: !planet && !moon && !asteroid });
     }
 
     getMinDistance() {
         return getMinDistance(this);
+    }
+
+    /** Planètes du système ouvert. */
+    getPlanetEntries() {
+        return this.exo ? this.exo.planets : Object.values(this.solar.planets);
     }
 
     findPlanetEntry(name) {
@@ -591,20 +753,30 @@ export class SpaceEngine {
         return this.solar.getPlanetEntry(name) ?? this.exo?.getPlanetEntry(name) ?? null;
     }
 
-    /** La caméra suit l'objet sélectionné (lune, puis astéroïde, puis planète). */
-    followSelection() {
+    /** Objet 3D suivi par la caméra : lune, puis astéroïde, puis planète. */
+    getFollowed() {
         const { planet, moon, asteroid } = this.view.selection;
-        const pos = (this.followPos ??= new THREE.Vector3());
-        if (moon) {
-            const entry = this.moons.getMoonEntry(moon);
-            if (entry) { entry.mesh.getWorldPosition(pos); this.rig.followTarget(pos); }
-        } else if (asteroid) {
-            const entry = this.solar.asteroids.find((a) => a.mesh.userData.name === asteroid);
-            if (entry) this.rig.followTarget(pos.copy(entry.mesh.position));
-        } else if (planet) {
-            const entry = this.findPlanetEntry(planet);
-            if (entry) { entry.group.getWorldPosition(pos); this.rig.followTarget(pos); }
+        if (moon) return this.moons.getMoonEntry(moon)?.mesh ?? null;
+        if (asteroid) return this.solar.asteroids.find((a) => a.mesh.userData.name === asteroid)?.mesh ?? null;
+        return planet ? this.findPlanetEntry(planet)?.group ?? null : null;
+    }
+
+    /**
+     * La caméra suit l'objet sélectionné. À un changement de sélection, elle glisse jusqu'à lui :
+     * l'écart de départ se résorbe pendant que l'objet continue sur son orbite.
+     */
+    followSelection({ now }) {
+        const object = this.getFollowed();
+        if (!object) { this.followed = null; return; }
+        const pos = object.getWorldPosition(this.followPos ??= new THREE.Vector3());
+        if (object !== this.followed) {
+            this.followed = object;
+            this.followSince = now;
+            this.followLag.subVectors(this.controls.target, pos);
         }
+        const left = 1 - THREE.MathUtils.smoothstep(now - this.followSince, 0, FOLLOW_MS);
+        if (left > 0) this.loop.boost(100);
+        this.rig.followTarget(pos.addScaledVector(this.followLag, left));
     }
 
     /** Émet 'proximityPlanet' quand la planète à moins de 10 unités (sans sélection) change. */
@@ -640,6 +812,8 @@ export class SpaceEngine {
         this.neighborhood.dispose();
         disposeObject3D(this.scene);
         this.scene.clear();
+        disposeObject3D(this.sky);
+        this.sky.clear();
         this.sharedTextures.selectionRing.dispose();
         this.rendererHandle.dispose();
         this.emitter.clear();

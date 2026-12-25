@@ -53,7 +53,6 @@ describe('SpaceEngine', () => {
         engine.on('travel', (e) => events.push(['travel', e]));
         engine.setView({ system: null });
         engine.setData({ neighborhood: { stars: NEIGHBORS } });
-        expect(engine.getInteractiveObjects()).toHaveLength(1);
         expect(engine.travelTo('hyg:1')).toBe(true);
         advance(1000);
         advance(5000);
@@ -122,10 +121,10 @@ describe('SpaceEngine', () => {
     test('on renvoie un désabonnement et dispose coupe les écouteurs', () => {
         const { engine } = makeEngine();
         const fn = jest.fn();
-        engine.on('overlay', fn);
-        engine.emitter.emit('overlay', 0.5);
+        engine.on('tooltip', fn);
+        engine.emitter.emit('tooltip', 0.5);
         engine.dispose();
-        engine.emitter.emit('overlay', 1);
+        engine.emitter.emit('tooltip', 1);
         expect(fn).toHaveBeenCalledTimes(1);
     });
 

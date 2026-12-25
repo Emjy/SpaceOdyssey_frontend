@@ -59,8 +59,7 @@ describe('SpaceEngine : un seul espace (Voie lactée)', () => {
         expect(lists.at(-1).items.map((i) => i.systemId)).toEqual([a.id, 'HOST-BIS']);
         engine.choosePick('HOST-BIS');
         expect(lists.at(-1)).toBeNull();
-        advance(6000, 60); // vol jusqu'à ~30 al
-        advance(4000, 400); // plongée (approche)
+        advance(7000, 100);
         expect(selects).toEqual([{ type: 'galaxy-star', id: 'HOST-BIS', systemId: 'HOST-BIS' }]);
         engine.dispose();
     });
@@ -78,18 +77,18 @@ describe('SpaceEngine : un seul espace (Voie lactée)', () => {
         engine.dispose();
     });
 
-    test('retour depuis un système : caméra à 30 al ± 5 de ce système', () => {
+    test('retour depuis un système par le menu : recul continu jusqu\'à la vue d\'ensemble', () => {
         const { engine, advance } = makeEngine();
         const systems = makeSystems(3);
         engine.setData({ starSystems: systems });
         engine.setView({ system: systems[2].id });
         advance(16);
         engine.setView({ system: null });
-        advance(16);
         const p = systems[2].galactic;
-        const d = engine.camera.position.distanceTo({ x: p.x, y: p.y, z: p.z });
-        expect(d).toBeGreaterThan(25);
-        expect(d).toBeLessThan(35);
+        expect(engine.camera.position.distanceTo({ x: p.x, y: p.y, z: p.z })).toBeLessThan(1); // aucun saut
+        expect(engine.flight.active).toBe(true);
+        advance(7000, 100);
+        expect(engine.controls.target.x).toBeCloseTo(26000, 0);
         engine.dispose();
     });
 
@@ -146,11 +145,11 @@ describe('SpaceEngine : un seul espace (Voie lactée)', () => {
         const far = { ...makeSystems(1)[0], id: 'exo_far', galactic: { x: 1500, y: 0, z: 0 }, distanceLy: 1500 };
         engine.setData({ starSystems: [far], neighborhood: { stars: [{ id: 'hyg:1', name: 'Sirius', x: 8.6, y: 0, z: 0, absmag: 1.4, bv: 0 }] } });
         engine.controls.target.set(8.6, 0, 0);
-        engine.camera.position.set(-20, 0, 0.001);
+        engine.camera.position.set(37, 0, 0.001); // du côté opposé au Soleil
         engine.camera.lookAt(8.6, 0, 0);
         engine.camera.updateMatrixWorld();
-        const hit = { object: engine.neighborhood.points, index: 0, distance: 28.6 };
-        engine.interaction.onPointerClick(CENTER, hit);
+        engine.rig.updateClipPlanes();
+        engine.interaction.onPointerClick(CENTER);
         expect(engine.travel.active).toBe(true);
         expect(engine.flight.active).toBe(false);
         engine.dispose();

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bvToColor } from '../../lib/astro/coordinates';
 import { NEIGHBORHOOD_RADIUS_LY } from '../config';
+import { pickOnScreen } from '../input/screenPick';
 import { disposeObject3D } from '../utils/dispose';
 import { pickLabels, makeLabelSprite } from './neighborhoodLabels';
 
@@ -32,6 +33,7 @@ export class NeighborhoodWorld {
         this.labelSprites = new Map();
         this.frameCount = 0;
         this.opacity = 1;
+        this.labelOpacity = 1;
     }
 
     /** @param {{ stars?: object[], systems?: object[] }} data */
@@ -140,15 +142,23 @@ export class NeighborhoodWorld {
         return this.points ? [this.points] : [];
     }
 
-    /** @param {{ object: THREE.Object3D, index?: number }} intersection */
-    pick(intersection) {
-        if (!intersection || intersection.object !== this.points || intersection.index == null) return null;
-        return this.entries[intersection.index] ?? null;
+    /**
+     * Étoile sous le curseur, prise en px à l'écran : le lancer de rayon de Three.js a un seuil fixe
+     * en années-lumière, trop large de près et inatteignable de loin.
+     * @returns {{ entry: object, distPx: number, distance: number } | null} distance : à la caméra (al)
+     */
+    pickAt(camera, cursor, viewport, radiusPx = 10) {
+        if (!this.points?.visible) return null;
+        const positions = this.points.geometry.getAttribute('position').array;
+        const hits = pickOnScreen({ positions, camera, cursor, viewport, radiusPx })
+            .filter(({ distPx }, _, [first]) => distPx <= first.distPx + 1) // alignées : la plus proche de la caméra
+            .map(({ index, distPx }) => ({ entry: this.entries[index], distPx, distance: this.entries[index].position.distanceTo(camera.position) }));
+        return hits.sort((p, q) => p.distance - q.distance)[0] ?? null;
     }
 
     /** Étiquettes recalculées toutes les quelques images (coûteux sur 4 000 étoiles). */
     update(frame, camera) {
-        if (!this.root.visible || !camera) return;
+        if (!this.root.visible || !this.labels.visible || !camera) return;
         if (this.frameCount++ % LABEL_REFRESH_FRAMES !== 0) return;
         const shown = new Set(pickLabels(this.entries, camera).map((e) => e.id));
         for (const [id, sprite] of this.labelSprites) sprite.visible = shown.has(id);
@@ -157,7 +167,7 @@ export class NeighborhoodWorld {
             const e = this.byId.get(id);
             const sprite = makeLabelSprite(e.name);
             sprite.userData.label = true;
-            sprite.material.opacity = this.opacity;
+            sprite.material.opacity = this.labelOpacity;
             sprite.position.copy(e.position);
             this.labels.add(sprite);
             this.labelSprites.set(id, sprite);
@@ -174,14 +184,15 @@ export class NeighborhoodWorld {
     }
 
     /** Fondu de la couche (étoiles et étiquettes) ; cachée à 0. */
-    setOpacity(value) {
+    setOpacity(value, labels = 1) {
         this.opacity = value;
+        this.labelOpacity = value * labels;
         if (this.points) {
             this.points.material.opacity = value;
             this.points.visible = value > 0;
         }
-        this.labels.visible = value > 0.01;
-        for (const sprite of this.labelSprites.values()) sprite.material.opacity = value;
+        this.labels.visible = this.labelOpacity > 0.01;
+        for (const sprite of this.labelSprites.values()) sprite.material.opacity = this.labelOpacity;
     }
 
     setVisible(visible) {

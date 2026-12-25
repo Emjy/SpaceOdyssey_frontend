@@ -1,16 +1,17 @@
 import * as THREE from 'three';
-import { DEFAULT_CAM_DIST, SOLAR_SYSTEM_DEFAULT_POSITION, SOLAR_SYSTEM_INTRO_POSITION } from '../config';
+import { DEFAULT_CAM_DIST, SOLAR_SYSTEM_DEFAULT_POSITION } from '../config';
 import { getObjectRenderRadius, getDistanceForScreenFraction } from '../scale/screenFraction';
 
 export const MAX_DIST_SOLAR = 180;
-const ZOOM_STEP = 0.045;
+export const ZOOM_STEP = 0.045;
 
 // Voie lactée (1 unité = 1 al) : de 0,5 al d'une étoile à la galaxie entière.
 export const MIN_DIST_MILKYWAY = 0.5;
 export const MAX_DIST_MILKYWAY = 150000;
-export const ZOOM_STEP_MILKYWAY = 0.12;
+export const ZOOM_STEP_MILKYWAY = 0.07;
 const GALACTIC_CENTER = new THREE.Vector3(26000, 0, 0);
 
+const NORTH = new THREE.Vector3(0, 1, 0);
 const FIT_ASPECT = 1.6;
 const MILKYWAY_PRESETS = {
     'milkyway-overview': { target: GALACTIC_CENTER, offset: [0, 90000, 52000], relative: true, fitWidth: true },
@@ -89,8 +90,7 @@ export class CameraRig {
      * - 'solar-default' : vue d'ensemble du système (up inchangé, comme l'original) ;
      * - 'top' / 'side' : vues du dessus et de face ;
      * - 'reset' : vue orbitale au-dessus de la cible actuelle (`{ galaxy: true }` → vue d'ensemble) ;
-     * - 'milkyway-*' : vues de la Voie lactée (MILKYWAY_PRESETS) ; 'external-galaxy' : image d'une galaxie externe ;
-     * - 'intro' : point de départ de l'arrivée dans un système.
+     * - 'milkyway-*' : vues de la Voie lactée (MILKYWAY_PRESETS) ; 'external-galaxy' : image d'une galaxie externe.
      */
     /** Position et cible d'une vue de la Voie lactée, sans bouger la caméra (pour les vols). */
     presetTarget(name) {
@@ -150,12 +150,6 @@ export class CameraRig {
             camera.position.set(0, 220, 0);
             controls.target.set(0, 0, 0);
             break;
-        case 'intro': {
-            const p = SOLAR_SYSTEM_INTRO_POSITION;
-            controls.target.set(0, 0, 0);
-            camera.position.set(p.x, p.y, p.z);
-            break;
-        }
         case 'solar-default':
         default:
             controls.target.set(0, 0, 0);
@@ -163,7 +157,7 @@ export class CameraRig {
             break;
         }
         camera.lookAt(controls.target);
-        controls.enabled = !['external-galaxy', 'intro'].includes(name);
+        controls.enabled = name !== 'external-galaxy';
         this.holdDistance();
         controls.update();
     }
@@ -177,10 +171,12 @@ export class CameraRig {
         const { anchor, offset, forward, plane, ndc } = this.tmp;
         const dist = this.distance();
         const milkyway = mode === 'milkyway';
-        const newDist = dist + dist * (milkyway ? ZOOM_STEP_MILKYWAY : ZOOM_STEP) * sign;
         const min = milkyway ? MIN_DIST_MILKYWAY : minDist;
         const max = milkyway ? MAX_DIST_MILKYWAY * this.fitFactor() : MAX_DIST_SOLAR; // portrait : la vue d'ensemble recule
-        if (newDist < min || newDist > max) return false;
+        // au bord, on s'arrête exactement sur la borne au lieu de rester un cran avant
+        const wanted = dist + dist * (milkyway ? ZOOM_STEP_MILKYWAY : ZOOM_STEP) * sign;
+        const newDist = sign > 0 ? Math.max(dist, Math.min(wanted, max)) : Math.min(dist, Math.max(wanted, min));
+        if (Math.abs(newDist - dist) < dist * 1e-6) return false;
 
         if (anchorPoint) {
             // ancré sur l'étoile survolée : la cible glisse vers elle
@@ -203,6 +199,19 @@ export class CameraRig {
         return true;
     }
 
+    /** Rapproche la cible (et la caméra avec elle) de `point`, d'une fraction du chemin restant. */
+    recenter(point, fraction) {
+        if (!(fraction > 0)) return;
+        this.followTarget(point, fraction);
+    }
+
+    /** Ramène peu à peu le haut de l'image vers le nord. */
+    straighten() {
+        const { up } = this.camera;
+        if (up.y > 0.9999) { up.set(0, 1, 0); return; }
+        up.lerp(NORTH, 0.12).normalize();
+    }
+
     /** Gestes de la Voie lactée : glisser = se déplacer, clic droit = tourner, molette gérée par zoomAt. */
     applyMilkyWayControls() {
         Object.assign(this.controls, {
@@ -212,7 +221,8 @@ export class CameraRig {
             enableRotate: true,
             screenSpacePanning: true,
             mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE },
-            touches: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE },
+            // au doigt comme dans un système : un doigt tourne, deux doigts zooment et déplacent (jamais les deux à la fois)
+            touches: { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN },
         });
     }
 

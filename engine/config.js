@@ -49,17 +49,7 @@ export const SELECTED_MOON_VISIBLE_MIN = 0.018;
 
 export const SUN_RADIUS = 5.5;
 
-export const GALAXY_SUN_FOCUS_DISTANCE = 6.2;
-
-export const GALAXY_TO_SOLAR_APPROACH_STEP = 0.008;
-
-export const GALAXY_TO_SOLAR_FADE_TRIGGER = 0.58;
-
-export const SOLAR_SYSTEM_INTRO_STEP = 0.012;
-
 export const SOLAR_SYSTEM_DEFAULT_POSITION = { x: 0, y: 24, z: 36 };
-
-export const SOLAR_SYSTEM_INTRO_POSITION = { x: 0, y: 62, z: 118 };
 
 export const FRAME_TIME_60FPS = 1000 / 60;
 

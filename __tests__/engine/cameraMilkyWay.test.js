@@ -12,8 +12,8 @@ function makeRig() {
 }
 
 describe('CameraRig : mode Voie lactée', () => {
-    test('bornes 0,5 – 150 000 al, cran de 12 %', () => {
-        expect([MIN_DIST_MILKYWAY, MAX_DIST_MILKYWAY, ZOOM_STEP_MILKYWAY]).toEqual([0.5, 150000, 0.12]);
+    test('bornes 0,5 – 150 000 al, cran de 7 %', () => {
+        expect([MIN_DIST_MILKYWAY, MAX_DIST_MILKYWAY, ZOOM_STEP_MILKYWAY]).toEqual([0.5, 150000, 0.07]);
         const { rig, camera } = makeRig();
         camera.position.set(0, 100000, 0);
         let steps = 0;
@@ -23,8 +23,8 @@ describe('CameraRig : mode Voie lactée', () => {
         steps = 0;
         while (rig.zoomAt(0, 0, -1, { mode: 'milkyway' })) steps++;
         expect(rig.distance()).toBeGreaterThanOrEqual(0.5);
-        expect(steps).toBeGreaterThanOrEqual(85);
-        expect(steps).toBeLessThanOrEqual(110);
+        expect(steps).toBeGreaterThanOrEqual(150);
+        expect(steps).toBeLessThanOrEqual(190);
     });
 
     test('zoom ancré : la cible glisse vers le point d\'ancrage', () => {
@@ -33,7 +33,7 @@ describe('CameraRig : mode Voie lactée', () => {
         camera.lookAt(0, 0, 0);
         const anchor = new THREE.Vector3(300, 0, 0);
         const before = controls.target.distanceTo(anchor);
-        for (let i = 0; i < 10; i++) rig.zoomAt(0, 0, -1, { mode: 'milkyway', anchor });
+        for (let i = 0; i < 15; i++) rig.zoomAt(0, 0, -1, { mode: 'milkyway', anchor });
         expect(controls.target.distanceTo(anchor)).toBeLessThan(before * 0.5);
     });
 
@@ -46,7 +46,7 @@ describe('CameraRig : mode Voie lactée', () => {
         expect(controls.enableZoom).toBe(false);
         expect(controls.screenSpacePanning).toBe(true);
         expect(controls.mouseButtons).toEqual({ LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE });
-        expect(controls.touches).toEqual({ ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_ROTATE });
+        expect(controls.touches).toEqual({ ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN });
         rig.preset('milkyway-neighborhood');
         expect(camera.position.toArray()).toEqual([18, 12, 24]);
         const t = rig.presetTarget('milkyway-edge');
@@ -74,7 +74,7 @@ describe('CameraRig : mode Voie lactée', () => {
         expect(rig.zoomAt(0, 0, -1, { mode: 'milkyway', free: true })).toBe(true);
         expect(rig.distance()).toBeLessThan(d0);
         expect(rig.zoomAt(0, 0, 1, { mode: 'milkyway', free: true })).toBe(true);
-        expect(rig.distance()).toBeCloseTo(d0 * 0.88 * 1.12, 0);
+        expect(rig.distance()).toBeCloseTo(d0 * 0.93 * 1.07, 0);
     });
 
     test('plan lointain : la galaxie entière reste visible même tout près d’une étoile', () => {

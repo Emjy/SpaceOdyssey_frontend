@@ -5,7 +5,7 @@ import { getSpectralClass } from '../../components/catalog/visuals';
 
 jest.mock('next/dynamic', () => () => function StarCanvasStub() { return null; });
 jest.mock('../../lib/solarApi', () => ({
-    fetchBody: jest.fn(() => Promise.resolve(null)),
+    fetchMoons: jest.fn(() => Promise.resolve([])), fetchBody: jest.fn(() => Promise.resolve(null)),
     getMoonStubsFromPlanet: jest.fn((planet) => (planet?.moons ?? []).map((m) => ({ id: m.rel.split('/').pop(), englishName: m.moon }))),
 }));
 

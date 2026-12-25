@@ -31,13 +31,13 @@ export class StarTravel {
      * @param {{ id: string, name: string, position: THREE.Vector3 }} to entrée du voisinage
      * @param {number} now horloge en ms
      */
-    start(from, to, now) {
+    start(from, to, now, duration = null) {
         this.from.copy(from);
         this.position.copy(from);
         this.target = to;
         this.startTime = now;
         this.totalLy = from.distanceTo(to.position);
-        this.duration = travelDuration(this.totalLy);
+        this.duration = duration ?? travelDuration(this.totalLy);
         this.running = true;
     }
 
@@ -51,6 +51,7 @@ export class StarTravel {
         if (done) this.running = false;
         return {
             position: this.position,
+            eased,
             progress,
             traveledLy: done ? this.totalLy : this.totalLy * eased,
             totalLy: this.totalLy,

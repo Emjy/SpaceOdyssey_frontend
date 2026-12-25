@@ -49,8 +49,9 @@ export async function writeFixtures(outDir) {
         ['uranus', 'Uranus', 2870658186, 25362, 30687, 0.77], ['neptune', 'Neptune', 4498396441, 24622, 60190, 1.77],
         ['pluton', 'Pluto', 5906440628, 1188, 90560, 17.1],
     ];
+    const NAMES = { mercure: 'Mercure', venus: 'Vénus', terre: 'La Terre', mars: 'Mars', jupiter: 'Jupiter', saturne: 'Saturne', uranus: 'Uranus', neptune: 'Neptune', pluton: 'Pluton' };
     fs.writeFileSync(path.join(outDir, 'planets.json'), JSON.stringify(PLANETS.map(([id, en, a, r, o, inc]) => ({
-        id, name: en, englishName: en, isPlanet: id !== 'pluton',
+        id, name: NAMES[id], englishName: en, isPlanet: id !== 'pluton',
         moons: id === 'terre' ? [{ moon: 'La Lune', rel: 'https://api.le-systeme-solaire.net/rest/bodies/lune' }] : null,
         semimajorAxis: a, meanRadius: r, sideralOrbit: o, inclination: inc, bodyType: 'Planet',
         mass: { massValue: 5.97, massExponent: 24 }, gravity: 9.8, avgTemp: 288,
@@ -74,6 +75,7 @@ export async function mockApi(page, dir, delays = {}) {
     await page.route('**/api/asteroids', (r) => r.fulfill(json(read('asteroids.json'))));
     await page.route('**/api/exoplanets', async (r) => { await wait(delays.exoplanets); r.fulfill(json(read('exo.json'))); });
     await page.route('**/api/galaxies', async (r) => { await wait(delays.galaxies); r.fulfill(json('[]')); });
+    await page.route('**/api/moons/**', (r) => r.fulfill(json(r.request().url().endsWith('/terre') ? `[${read('lune.json')}]` : '[]')));
     await page.route('**/api/bodies/**', (r) => r.fulfill(json(read('lune.json'))));
     await page.route(/^https?:\/\/(?!localhost)/, (r) => r.abort());
 }

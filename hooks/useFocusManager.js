@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { fetchBody, getMoonStubsFromPlanet } from '../lib/solarApi';
 import { EXTRA_STAR_SYSTEMS } from '../data/starSystems';
 import { GALAXIES } from '../data/galaxies';
@@ -11,12 +11,13 @@ const SPECIAL_OBJECTS = {
         id: 'sagittariusA',
         englishName: 'Sagittarius A*',
         bodyType: 'Black Hole',
-        mass: { massValue: 4.154, massExponent: 6 },
+        mass: { massValue: 8.26, massExponent: 36 }, // 4,154 millions de masses solaires, en kg
         discoveredBy: 'National Radio Astronomy Observatory',
         discoveryDate: '1974',
     },
     soleil: {
         id: 'soleil',
+        name: 'Soleil',
         englishName: 'Sun',
         bodyType: 'Star',
         meanRadius: 696340,
@@ -74,11 +75,19 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
     const [selectedMoon, setSelectedMoon] = useState(null);
 
     const [infos, setInfos] = useState(false);
+    // Une fiche qui arrive en retard (réseau) ne remplace jamais une sélection plus récente.
+    const infoRequest = useRef(0);
+    const showInfos = useCallback((value) => { infoRequest.current++; setInfos(value); }, []);
+    const loadInfos = useCallback(async (id, fallback) => {
+        const request = ++infoRequest.current;
+        const body = await fetchBody(id).catch(() => fallback);
+        if (request === infoRequest.current) setInfos(body);
+    }, []);
     const [moons, setMoons] = useState([]);
     const [nbMoons, setNbMoons] = useState(4);
 
     const focusMilkyWay = useCallback(() => {
-        setInfos(SPECIAL_OBJECTS.milkyWay);
+        showInfos(SPECIAL_OBJECTS.milkyWay);
         setSelectedMoon(null);
         setFocusOnPlanet(false);
         setFocusOnAsteroid(false);
@@ -89,7 +98,7 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         setSelectedAsteroid(null);
         setMoons([]);
         setNbMoons(0);
-    }, []);
+    }, [showInfos]);
 
     /**
      * Voisinage solaire : un endroit de la Voie lactée (les étoiles réelles à moins de 100 al) ;
@@ -97,7 +106,7 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
      */
     const [flyNeighborhoodNonce, setFlyNeighborhoodNonce] = useState(0);
     const focusNeighborhood = useCallback(() => {
-        setInfos(SPECIAL_OBJECTS.soleil);
+        showInfos(SPECIAL_OBJECTS.soleil);
         setSelectedMilkyWay(null);
         setSelectedSolarSystem(null);
         setSelectedPlanet(null);
@@ -109,10 +118,10 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         setMoons([]);
         setNbMoons(0);
         setFlyNeighborhoodNonce((n) => n + 1);
-    }, []);
+    }, [showInfos]);
 
     const focusCatalogGalaxy = useCallback((galaxy) => {
-        setInfos(galaxy);
+        showInfos(galaxy);
         setSelectedMoon(null);
         setSelectedPlanet(null);
         setSelectedAsteroid(null);
@@ -123,7 +132,7 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         setSelectedSolarSystem(null);
         setMoons([]);
         setNbMoons(0);
-    }, []);
+    }, [showInfos]);
 
     const patchGalaxyInfos = useCallback((galaxy) => {
         setInfos((current) => (
@@ -140,22 +149,22 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         setFocusOnPlanet(false);
         setFocusOnAsteroid(false);
         setFocusOneMoon(false);
-        setInfos(SPECIAL_OBJECTS.sagittariusA);
-    }, []);
+        showInfos(SPECIAL_OBJECTS.sagittariusA);
+    }, [showInfos]);
 
     const focusOnSolarSystem = useCallback(() => {
         setSelectedSolarSystem('Planets');
         setSelectedPlanet(null);
         setSelectedAsteroid(null);
         setSelectedMilkyWay('Solar System');
-        setInfos(SPECIAL_OBJECTS.soleil);
+        showInfos(SPECIAL_OBJECTS.soleil);
         setFocusOnPlanet(false);
         setFocusOnAsteroid(false);
         setFocusOneMoon(false);
         setMoons([]);
         setNbMoons(4);
         setSelectedMoon(null);
-    }, []);
+    }, [showInfos]);
 
     const focusPlanet = useCallback(async (planetName, preferredSystemId = null) => {
         const systemId = getPlanetSystemId(planetName, preferredSystemId);
@@ -177,7 +186,7 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
             : allExtraSystems
                 .find((system) => system.id === systemId)
                 ?.planets.find((planet) => planet.name === planetName);
-        if (planetData) setInfos(planetData);
+        if (planetData) showInfos(planetData);
 
         if (isZoomedIn) {
             setFocusOnPlanet(false);
@@ -187,7 +196,7 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
             setNbMoons(isSolarSystem ? 8 : 0);
             setMoons(isSolarSystem && planetData ? getMoonStubsFromPlanet(planetData) : []);
         }
-    }, [focusOnPlanet, getPlanetSystemId, planets, selectedPlanet, allExtraSystems, starSystemMilkyWayKey]);
+    }, [focusOnPlanet, getPlanetSystemId, planets, selectedPlanet, allExtraSystems, starSystemMilkyWayKey, showInfos]);
 
     const focusAsteroid = useCallback(async (asteroidName) => {
         setNbMoons(0);
@@ -203,22 +212,14 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         if (!asteroidName || (focusOnAsteroid && selectedAsteroid === asteroidName)) {
             setFocusOnAsteroid(false);
             setSelectedAsteroid('');
-            setInfos(SPECIAL_OBJECTS.soleil);
+            showInfos(SPECIAL_OBJECTS.soleil);
         } else {
             setFocusOnAsteroid(true);
-            try {
-                const asteroidData = asteroids.find((a) => a.id === asteroidName);
-                if (asteroidData) {
-                    setInfos(asteroidData);
-                } else {
-                    const body = await fetchBody(asteroidName);
-                    setInfos(body);
-                }
-            } catch {
-                setInfos({ id: asteroidName, englishName: asteroidName, bodyType: 'Asteroid' });
-            }
+            const asteroidData = asteroids.find((a) => a.id === asteroidName);
+            if (asteroidData) showInfos(asteroidData);
+            else await loadInfos(asteroidName, { id: asteroidName, englishName: asteroidName, bodyType: 'Asteroid' });
         }
-    }, [focusOnAsteroid, selectedAsteroid, asteroids]);
+    }, [focusOnAsteroid, selectedAsteroid, asteroids, showInfos, loadInfos]);
 
     const focusStarSystem = useCallback((systemId) => {
         const milkyWayKey = starSystemMilkyWayKey[systemId];
@@ -235,18 +236,22 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         setFocusOneMoon(false);
         setMoons([]);
         setNbMoons(4);
-        setInfos(extraStarObjects[systemId] ?? SPECIAL_OBJECTS.soleil);
-    }, [starSystemMilkyWayKey, extraStarObjects]);
+        showInfos(extraStarObjects[systemId] ?? SPECIAL_OBJECTS.soleil);
+    }, [starSystemMilkyWayKey, extraStarObjects, showInfos]);
 
     /**
-     * Étoile choisie au menu : depuis la Voie lactée, la caméra y vole puis plonge (le système s'ouvre
-     * à l'arrivée, par l'événement select du moteur) ; ailleurs, ouverture directe.
+     * Étoile choisie au menu : la caméra y vole d'un seul mouvement (le système s'ouvre à l'arrivée,
+     * par l'événement select du moteur), en quittant d'abord le système visité s'il y en a un.
      */
     const [flyToSystemRequest, setFlyToSystemRequest] = useState({ id: null, nonce: 0 });
     const flyToStarSystem = useCallback((systemId) => {
-        if (selectedMilkyWay == null) setFlyToSystemRequest((r) => ({ id: systemId, nonce: r.nonce + 1 }));
-        else focusStarSystem(systemId);
-    }, [selectedMilkyWay, focusStarSystem]);
+        if (starSystemMilkyWayKey[systemId] && starSystemMilkyWayKey[systemId] === selectedMilkyWay) {
+            focusStarSystem(systemId); // déjà sur place : vue d'ensemble du système
+            return;
+        }
+        if (selectedMilkyWay != null) focusMilkyWay();
+        setFlyToSystemRequest((r) => ({ id: systemId, nonce: r.nonce + 1 }));
+    }, [selectedMilkyWay, starSystemMilkyWayKey, focusStarSystem, focusMilkyWay]);
 
     /** toggle : rechoisir la lune sélectionnée la désélectionne (vue orbitale) ; false dans le catalogue. */
     const focusMoon = useCallback(async (moonName, _planetName, { toggle = true } = {}) => {
@@ -257,18 +262,36 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
             setSelectedMoon(null);
             setFocusOneMoon(false);
             setNbMoons(8);
+            const host = planets.find((planet) => planet.id === selectedPlanet);
+            if (host) showInfos(host); // la fiche revient à la planète
         } else {
             setSelectedMoon(moonName);
             setFocusOneMoon(true);
             setNbMoons(8);
-            try {
-                const moonBody = await fetchBody(moonName);
-                setInfos(moonBody);
-            } catch {
-                setInfos({ id: moonName, englishName: moonName, bodyType: 'Moon' });
-            }
+            await loadInfos(moonName, { id: moonName, englishName: moonName, bodyType: 'Moon' });
         }
-    }, [selectedMoon, focusOneMoon]);
+    }, [selectedMoon, focusOneMoon, planets, selectedPlanet, showInfos, loadInfos]);
+
+    /** Zoom arrière : rend la sélection au niveau du dessus ('planet' | 'system' | 'galaxy'), sans bouger la caméra. */
+    const leaveTo = useCallback((level) => {
+        if (level === 'galaxy') { focusMilkyWay(); return; }
+        setSelectedMoon(null);
+        setFocusOneMoon(false);
+        if (level === 'planet') {
+            const host = planets.find((planet) => planet.id === selectedPlanet);
+            if (host) showInfos(host);
+            return;
+        }
+        const system = allExtraSystems.find((s) => s.milkyWayKey === selectedMilkyWay);
+        setSelectedPlanet(null);
+        setSelectedAsteroid(null);
+        setSelectedSolarSystem('Planets');
+        setFocusOnPlanet(false);
+        setFocusOnAsteroid(false);
+        setMoons([]);
+        setNbMoons(4);
+        showInfos(extraStarObjects[system?.id] ?? SPECIAL_OBJECTS.soleil);
+    }, [focusMilkyWay, planets, selectedPlanet, allExtraSystems, selectedMilkyWay, extraStarObjects, showInfos]);
 
     return {
         focusStarNonce,
@@ -289,6 +312,7 @@ export default function useFocusManager(planets = [], asteroids = [], exoplanetS
         allExtraSystems,
 
         focusMilkyWay,
+        leaveTo,
         focusNeighborhood,
         flyNeighborhoodNonce,
         flyToStarSystem,

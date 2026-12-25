@@ -276,9 +276,9 @@ export class MilkyWayWorld {
         this.root.add(this.systemPoints);
     }
 
-    /** Systèmes projetés à moins de 14 px CSS du curseur, du plus proche au plus lointain. */
-    pickSystems(camera, cursor, viewport) {
-        const hits = pickOnScreen({ positions: this.systemPositions, camera, cursor, viewport });
+    /** Systèmes projetés à moins de `radiusPx` px CSS du curseur, du plus proche au plus lointain. */
+    pickSystems(camera, cursor, viewport, radiusPx = 14) {
+        const hits = pickOnScreen({ positions: this.systemPositions, camera, cursor, viewport, radiusPx });
         return hits.map(({ index, distPx }) => {
             const s = this.systems[index];
             if (!s) return { systemId: 'solar', name: 'Soleil', distanceLy: 0, distPx };

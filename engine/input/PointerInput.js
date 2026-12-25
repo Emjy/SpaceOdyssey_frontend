@@ -12,7 +12,10 @@ const WHEEL_NOTCH_PX = 100;
 // envoient des dizaines d'événements par seconde), avec une réserve d'un cran pour un cran isolé.
 const ZOOM_REFILL_MS = 100;
 const ZOOM_BUDGET_MAX = 1;
-const PINCH_PX_PER_STEP = 40;
+// Élan après un pincement : vitesse (logarithme de l'écart par ms) convertie en crans.
+const FLING_STEPS = 260;
+const FLING_MAX_STEPS = 2.5;
+const FLING_MIN_STEPS = 0.3;
 const LINE_PX = 16;
 const PAGE_PX = 800;
 
@@ -27,18 +30,22 @@ export class PointerInput {
      *           onPointerClick?: (pos: {x:number,y:number}, hit: object|null) => boolean }} options
      *   onPointerClick : appelé à chaque clic (px CSS) ; renvoie true s'il a traité le clic.
      */
-    constructor(element, { getObjects, camera, onHover, onClick, onGalaxyDrag, onZoom, onInteract = () => {}, onPointerClick = () => false, now = () => performance.now() }) {
+    constructor(element, { getObjects, camera, onHover, onClick, onGalaxyDrag, onZoom, onPinch = () => {}, onPinchEnd = () => {}, onInteract = () => {}, onPointerClick = () => false, now = () => performance.now() }) {
         this.element = element;
         this.getObjects = getObjects;
         this.camera = camera;
-        this.cb = { onHover, onClick, onGalaxyDrag, onZoom, onInteract, onPointerClick };
+        this.cb = { onHover, onClick, onGalaxyDrag, onZoom, onPinch, onPinchEnd, onInteract, onPointerClick };
         this.raycaster = new THREE.Raycaster();
         this.ndc = new THREE.Vector2();
         this.down = false;
         this.moved = false;
         this.slop = MOUSE_SLOP_PX;
         this.dragLastX = null;
+        this.touches = new Set(); // doigts posés
+        this.multiTouch = false;
         this.pinchDist = 0;
+        this.pinch = null; // dernier point et vitesse du pincement
+        this.pinchAt = 0;
         this.now = now;
         this.zoomBudget = ZOOM_BUDGET_MAX;
         this.zoomBudgetAt = now();
@@ -52,12 +59,13 @@ export class PointerInput {
             wheel: (e) => this.onWheel(e),
             touchstart: (e) => this.onTouchStart(e),
             touchmove: (e) => this.onTouchMove(e),
-            touchend: () => { this.pinchDist = 0; this.cb.onInteract(); },
+            touchend: () => this.onTouchEnd(),
+            touchcancel: () => { this.pinchDist = 0; },
         };
         this.windowHandlers = {
             pointermove: (e) => this.onDragMove(e),
-            pointerup: () => { this.dragLastX = null; },
-            pointercancel: () => { this.dragLastX = null; },
+            pointerup: (e) => { this.dragLastX = null; this.touches.delete(e.pointerId); },
+            pointercancel: (e) => { this.dragLastX = null; this.touches.delete(e.pointerId); this.down = false; },
         };
         Object.entries(this.handlers).forEach(([type, fn]) => {
             const passive = type === 'touchstart' || type === 'touchmove';
@@ -84,11 +92,21 @@ export class PointerInput {
     }
 
     hover(hit, pos) {
-        this.element.style.cursor = hit ? 'pointer' : (this.down ? 'grabbing' : 'grab');
-        this.cb.onHover(hit, pos);
+        // la scène peut reconnaître une cible que le lancer de rayon ne voit pas (étoiles prises à l'écran)
+        const clickable = this.cb.onHover(hit, pos) ?? !!hit;
+        this.element.style.cursor = clickable ? 'pointer' : (this.down ? 'grabbing' : 'grab');
     }
 
     onDown(e) {
+        if (e.pointerType === 'touch') {
+            this.touches.add(e.pointerId);
+            if (this.touches.size > 1) { // deuxième doigt : pincement, jamais un clic
+                this.down = false;
+                this.multiTouch = true;
+                return;
+            }
+            this.multiTouch = false;
+        }
         this.down = e.button == null || e.button === 0; // clic droit ou milieu : jamais une sélection
         this.slop = e.pointerType === 'touch' ? TOUCH_SLOP_PX : MOUSE_SLOP_PX;
         this.moved = false;
@@ -100,6 +118,7 @@ export class PointerInput {
     }
 
     onMove(e) {
+        if (this.multiTouch && this.touches.size) return;
         if (this.down) {
             if (Math.hypot(e.clientX - this.downX, e.clientY - this.downY) > this.slop) this.moved = true;
             return;
@@ -109,11 +128,11 @@ export class PointerInput {
     }
 
     onUp(e) {
-        const { down, moved } = this;
+        const { down, moved, multiTouch } = this;
         this.down = false;
         this.moved = false;
         this.element.style.cursor = 'grab';
-        if (!down || moved) return;
+        if (!down || moved || multiTouch) return;
         const hit = this.pick(e.clientX, e.clientY);
         const rect = this.element.getBoundingClientRect();
         // clic en px CSS d'abord (prise en espace écran de la Voie lactée), sinon objet touché
@@ -159,6 +178,8 @@ export class PointerInput {
     onTouchStart(e) {
         this.cb.onInteract();
         if (e.touches.length === 2) {
+            this.pinch = null;
+            this.pinchAt = this.now();
             this.pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
         }
     }
@@ -168,9 +189,25 @@ export class PointerInput {
         this.cb.onInteract();
         const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
         const [x, y] = this.toNdc((e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2);
-        // doigts qui se rapprochent = zoom avant
-        this.zoom(x, y, (this.pinchDist - d) / PINCH_PX_PER_STEP);
+        if (d < 1) return;
+        // doigts qui s'écartent = zoom avant ; l'image suit les doigts, sans plafond ni retard
+        const ratio = this.pinchDist / d;
+        this.cb.onPinch(x, y, ratio);
+        const t = this.now();
+        const speed = Math.log(ratio) / Math.max(4, t - this.pinchAt);
+        this.pinch = { x, y, speed: this.pinch ? this.pinch.speed * 0.6 + speed * 0.4 : speed };
+        this.pinchAt = t;
         this.pinchDist = d;
+    }
+
+    onTouchEnd() {
+        this.cb.onInteract();
+        const { pinch } = this;
+        this.pinchDist = 0;
+        this.pinch = null;
+        if (!pinch || this.now() - this.pinchAt > 60) return; // doigts arrêtés avant d'être levés : pas d'élan
+        const steps = Math.max(-FLING_MAX_STEPS, Math.min(FLING_MAX_STEPS, pinch.speed * FLING_STEPS));
+        if (Math.abs(steps) > FLING_MIN_STEPS) this.cb.onPinchEnd(pinch.x, pinch.y, steps);
     }
 
     dispose() {

@@ -3,6 +3,7 @@
 import React, { useMemo, useState, memo, useEffect, useRef, useCallback } from 'react';
 import { MdChevronRight, MdKeyboardArrowDown, MdSearch } from 'react-icons/md';
 import styles from '../styles/HomePage.module.css';
+import { displayName } from '../lib/bodyNames';
 import { GALAXIES, isGalaxyOverviewSelection } from '../data/galaxies';
 
 const formatLy = (ly) => ly.toLocaleString('fr-FR', { maximumFractionDigits: ly < 100 ? 1 : 0 });
@@ -301,11 +302,11 @@ const NavigationMenu = memo(({
 
     const planetLabel = useMemo(() => {
         if (selectedAsteroid) {
-            return asteroids.find((a) => a.id === selectedAsteroid)?.englishName ?? selectedAsteroid;
+            return displayName(asteroids.find((a) => a.id === selectedAsteroid)) || selectedAsteroid;
         }
         if (selectedPlanet) {
             if (activeSystemId === 'solar') {
-                return planets.find((p) => p.id === selectedPlanet)?.englishName ?? selectedPlanet;
+                return displayName(planets.find((p) => p.id === selectedPlanet)) || selectedPlanet;
             }
             return selectedPlanet; // nom de la planète exo
         }
@@ -319,7 +320,7 @@ const NavigationMenu = memo(({
                 { id: 'pl-label', label: 'Planètes', kind: 'label' },
                 ...planets.map((p) => ({
                     id: p.id,
-                    label: p.englishName,
+                    label: displayName(p),
                     active: selectedPlanet === p.id,
                     onClick: () => focusPlanet(p.id, 'solar'),
                 })),
@@ -332,7 +333,7 @@ const NavigationMenu = memo(({
                 },
                 ...asteroids.map((a) => ({
                     id: a.id,
-                    label: a.englishName,
+                    label: displayName(a),
                     active: selectedAsteroid === a.id,
                     onClick: () => focusAsteroid(a.id),
                 })),
@@ -357,13 +358,13 @@ const NavigationMenu = memo(({
 
     const moonLabel = useMemo(() => {
         if (!selectedMoon) return 'Choisir une lune';
-        return moonItems.find((m) => m.id === selectedMoon)?.englishName ?? selectedMoon;
+        return displayName(moonItems.find((m) => m.id === selectedMoon)) || selectedMoon;
     }, [selectedMoon, moonItems]);
 
     const moonDropItems = useMemo(() =>
         moonItems.map((m) => ({
             id: m.id,
-            label: m.englishName,
+            label: displayName(m),
             active: selectedMoon === m.id,
             onClick: () => focusMoon(m.id, selectedPlanet),
         })),

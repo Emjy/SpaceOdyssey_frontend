@@ -30,10 +30,10 @@ describe('éclairage jour/nuit', () => {
         const engine = new SpaceEngine(document.createElement('div'), { rendererFactory: fakeRendererFactory(), scheduler: fakeScheduler(), now: () => 0 });
         engine.controls.target.set(0, 0, 0);
         engine.camera.position.set(0, 0, 200);
-        engine.updateAmbient();
+        engine.updateAmbient(200);
         expect(engine.ambient.intensity).toBeCloseTo(1.2, 3);
         engine.camera.position.set(0, 0, 2);
-        engine.updateAmbient();
+        engine.updateAmbient(2);
         expect(engine.ambient.intensity).toBeCloseTo(0.35, 3);
         engine.dispose();
     });

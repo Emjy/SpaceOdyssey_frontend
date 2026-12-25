@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { CameraRig } from '../../engine/camera/CameraRig';
-import { GalaxyTransition } from '../../engine/camera/GalaxyTransition';
 import { SpaceEngine } from '../../engine/SpaceEngine';
-import { fakeRendererFactory, fakeScheduler, makeSystems } from '../helpers/engine';
+import { fakeRendererFactory, fakeScheduler } from '../helpers/engine';
 
 function makeRig() {
     const camera = new THREE.PerspectiveCamera(50, 4 / 3, 0.005, 2000);
@@ -50,70 +49,12 @@ describe('CameraRig', () => {
     });
 });
 
-describe('GalaxyTransition', () => {
-    test('approche : se termine sur le système visé, voile croissant', () => {
-        const { camera, controls } = makeRig();
-        camera.position.set(0, 220, 0);
-        const marker = new THREE.Mesh();
-        marker.position.set(30, 0, 10);
-        const t = new GalaxyTransition(camera, controls);
-        expect(t.startApproach(marker, 'exo_a')).toBe(true);
-        const v = new GalaxyTransition(camera, controls);
-        expect(v.startApproach(new THREE.Vector3(30, 0, 10), 'exo_v')).toBe(true); // position seule acceptée
-        let result = null;
-        for (let i = 0; i < 200 && !result?.done; i++) result = t.update({ deltaFrames: 1 });
-        expect(result.done).toBe('exo_a');
-        expect(result.overlay).toBeCloseTo(1);
-        expect(t.phase).toBe('await-solar-system');
-    });
-});
-
-describe('SpaceEngine — transitions', () => {
+describe('SpaceEngine — vues d’un système', () => {
     function makeEngine() {
         const container = document.createElement('div');
-        const scheduler = fakeScheduler();
-        let t = 0;
-        const engine = new SpaceEngine(container, { rendererFactory: fakeRendererFactory(), scheduler, now: () => t });
-        const advance = (ms = 1000 / 60) => { t += ms; scheduler.tick(); };
-        return { engine, advance };
+        const engine = new SpaceEngine(container, { rendererFactory: fakeRendererFactory(), scheduler: fakeScheduler(), now: () => 0 });
+        return { engine };
     }
-
-    test('changer de système pendant une approche annule la transition (un seul exo-système)', () => {
-        const { engine, advance } = makeEngine();
-        const systems = makeSystems(2).map((s) => ({ ...s, planets: [] }));
-        engine.setData({ planets: [], starSystems: systems });
-        const selects = [];
-        engine.on('select', (e) => selects.push(e));
-        engine.transition.startApproach(engine.milkyWay.getSystemPosition(systems[0].id), systems[0].id);
-        for (let i = 0; i < 10; i++) advance();
-        expect(engine.transition.phase).toBe('galaxy-approach');
-        engine.setView({ system: systems[1].id });
-        expect(engine.transition.phase).toBe('idle');
-        for (let i = 0; i < 200; i++) advance();
-        expect(selects).toEqual([]);
-        const exoRoots = engine.scene.children.filter((c) => c.userData.exoSystemId);
-        expect(exoRoots.map((r) => r.userData.exoSystemId)).toEqual([systems[1].id]);
-        engine.dispose();
-    });
-
-    test('approche complète → select galaxy-star puis arrivée animée dans le système', () => {
-        const { engine, advance } = makeEngine();
-        engine.setData({ planets: [] });
-        const selects = [];
-        const overlays = [];
-        engine.on('select', (e) => selects.push(e));
-        engine.on('overlay', (o) => overlays.push(o));
-        engine.transition.startApproach(engine.milkyWay.getSystemPosition('solar'), 'solar');
-        for (let i = 0; i < 200 && !selects.length; i++) advance();
-        expect(selects).toEqual([{ type: 'galaxy-star', id: 'solar', systemId: 'solar' }]);
-        engine.setView({ system: 'solar' });
-        expect(engine.transition.phase).toBe('solar-arrival');
-        for (let i = 0; i < 200; i++) advance();
-        expect(engine.transition.phase).toBe('idle');
-        expect(overlays[overlays.length - 1]).toBe(0);
-        expect(engine.controls.enabled).toBe(true);
-        engine.dispose();
-    });
 
     test('topView / sideView / resetView placent la caméra', () => {
         const { engine } = makeEngine();

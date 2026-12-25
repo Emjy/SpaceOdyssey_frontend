@@ -1,0 +1,1258 @@
+{
+ "source": "https://api.le-systeme-solaire.net/rest/bodies",
+ "date": "2026-12-25",
+ "bodies": [
+  {
+   "id": "mercure",
+   "name": "Mercure",
+   "englishName": "Mercury",
+   "isPlanet": true,
+   "moons": null,
+   "semimajorAxis": 57909050,
+   "eccentricity": 0.2056,
+   "inclination": 7.0,
+   "mass": {
+    "massValue": 3.30114,
+    "massExponent": 23
+   },
+   "density": 5.4291,
+   "gravity": 3.7,
+   "meanRadius": 2439.4,
+   "dimension": "",
+   "sideralOrbit": 87.969,
+   "sideralRotation": 1407.6,
+   "aroundPlanet": null,
+   "discoveredBy": "",
+   "discoveryDate": "",
+   "axialTilt": 0.0352,
+   "avgTemp": 0,
+   "bodyType": "Planet"
+  },
+  {
+   "id": "venus",
+   "name": "Vénus",
+   "englishName": "Venus",
+   "isPlanet": true,
+   "moons": null,
+   "semimajorAxis": 108208475,
+   "eccentricity": 0.0067,
+   "inclination": 3.39,
+   "mass": {
+    "massValue": 4.86747,
+    "massExponent": 24
+   },
+   "density": 5.243,
+   "gravity": 8.87,
+   "meanRadius": 6051.8,
+   "dimension": "",
+   "sideralOrbit": 224.701,
+   "sideralRotation": -5832.5,
+   "aroundPlanet": null,
+   "discoveredBy": "",
+   "discoveryDate": "",
+   "axialTilt": 177.36,
+   "avgTemp": 737,
+   "bodyType": "Planet"
+  },
+  {
+   "id": "terre",
+   "name": "La Terre",
+   "englishName": "Earth",
+   "isPlanet": true,
+   "moons": [
+    {
+     "moon": "La Lune",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/lune"
+    }
+   ],
+   "semimajorAxis": 149598023,
+   "eccentricity": 0.0167,
+   "inclination": 0.0,
+   "mass": {
+    "massValue": 5.97237,
+    "massExponent": 24
+   },
+   "density": 5.5136,
+   "gravity": 9.80665,
+   "meanRadius": 6371.0084,
+   "dimension": "",
+   "sideralOrbit": 365.256,
+   "sideralRotation": 23.9345,
+   "aroundPlanet": null,
+   "discoveredBy": "",
+   "discoveryDate": "",
+   "axialTilt": 23.4393,
+   "avgTemp": 288,
+   "bodyType": "Planet"
+  },
+  {
+   "id": "mars",
+   "name": "Mars",
+   "englishName": "Mars",
+   "isPlanet": true,
+   "moons": [
+    {
+     "moon": "Phobos",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/phobos"
+    },
+    {
+     "moon": "Deïmos",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/deimos"
+    }
+   ],
+   "semimajorAxis": 227939200,
+   "eccentricity": 0.0935,
+   "inclination": 1.85,
+   "mass": {
+    "massValue": 6.41712,
+    "massExponent": 23
+   },
+   "density": 3.9341,
+   "gravity": 3.71,
+   "meanRadius": 3389.5,
+   "dimension": "",
+   "sideralOrbit": 686.98,
+   "sideralRotation": 24.6229,
+   "aroundPlanet": null,
+   "discoveredBy": "",
+   "discoveryDate": "",
+   "axialTilt": 25.19,
+   "avgTemp": 210,
+   "bodyType": "Planet"
+  },
+  {
+   "id": "jupiter",
+   "name": "Jupiter",
+   "englishName": "Jupiter",
+   "isPlanet": true,
+   "moons": [
+    {
+     "moon": "Io",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/io"
+    },
+    {
+     "moon": "Europe",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/europe"
+    },
+    {
+     "moon": "Ganymède",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/ganymede"
+    },
+    {
+     "moon": "Callisto",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/callisto"
+    },
+    {
+     "moon": "Amalthée",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/amalthee"
+    },
+    {
+     "moon": "Himalia",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/himalia"
+    },
+    {
+     "moon": "Élara",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/elara"
+    },
+    {
+     "moon": "Pasiphaé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/pasiphae"
+    },
+    {
+     "moon": "Sinopé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/sinope"
+    },
+    {
+     "moon": "Lysithéa",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/lysithea"
+    },
+    {
+     "moon": "Carmé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/carme"
+    },
+    {
+     "moon": "Ananké",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/ananke"
+    },
+    {
+     "moon": "Léda",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/leda"
+    },
+    {
+     "moon": "Thébé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/thebe"
+    },
+    {
+     "moon": "Adrastée",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/adrastee"
+    },
+    {
+     "moon": "Métis",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/metis"
+    },
+    {
+     "moon": "Callirrhoé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/callirrhoe"
+    },
+    {
+     "moon": "Thémisto",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/themisto"
+    },
+    {
+     "moon": "Mégaclité",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/megaclite"
+    },
+    {
+     "moon": "Taygété",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/taygete"
+    },
+    {
+     "moon": "Chaldéné",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/chaldene"
+    },
+    {
+     "moon": "Harpalyké",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/harpalyke"
+    },
+    {
+     "moon": "Kalyké",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/kalyke"
+    },
+    {
+     "moon": "Iocasté",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/iocaste"
+    },
+    {
+     "moon": "Erinomé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/erinome"
+    },
+    {
+     "moon": "Isonoé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/isonoe"
+    },
+    {
+     "moon": "Praxidyké",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/praxidike"
+    },
+    {
+     "moon": "Autonoé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/autonoe"
+    },
+    {
+     "moon": "Thyoné",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/thyone"
+    },
+    {
+     "moon": "Hermippé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/hermippe"
+    },
+    {
+     "moon": "Aitné",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/aitne"
+    },
+    {
+     "moon": "Eurydomé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/eurydome"
+    },
+    {
+     "moon": "Euanthé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/euanthe"
+    },
+    {
+     "moon": "Euporie",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/euporie"
+    },
+    {
+     "moon": "Orthosie",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/orthosie"
+    },
+    {
+     "moon": "Spondé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/sponde"
+    },
+    {
+     "moon": "Calé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/cale"
+    },
+    {
+     "moon": "Pasithée",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/pasithee"
+    },
+    {
+     "moon": "Hégémone",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/hegemone"
+    },
+    {
+     "moon": "Mnémé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/mneme"
+    },
+    {
+     "moon": "Aoedé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/aoede"
+    },
+    {
+     "moon": "Thelxinoé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/thelxinoe"
+    },
+    {
+     "moon": "Arché",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/arche"
+    },
+    {
+     "moon": "Callichore",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/callichore"
+    },
+    {
+     "moon": "Hélicé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/helice"
+    },
+    {
+     "moon": "Carpo",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/carpo"
+    },
+    {
+     "moon": "Eukéladé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/eukelade"
+    },
+    {
+     "moon": "Cyllène",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/cyllene"
+    },
+    {
+     "moon": "Coré",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/core"
+    },
+    {
+     "moon": "Hersé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/herse"
+    },
+    {
+     "moon": "Euphémé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/eupheme"
+    },
+    {
+     "moon": "Eiréné",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/eirene"
+    },
+    {
+     "moon": "Philophrosyne",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/philophrosyne"
+    },
+    {
+     "moon": "Dia",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/dia"
+    },
+    {
+     "moon": "Valétudo",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/valetudo"
+    },
+    {
+     "moon": "Pandia",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/pandia"
+    },
+    {
+     "moon": "Ersa",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/ersa"
+    }
+   ],
+   "semimajorAxis": 778340821,
+   "eccentricity": 0.0489,
+   "inclination": 1.304,
+   "mass": {
+    "massValue": 1.89819,
+    "massExponent": 27
+   },
+   "density": 1.3262,
+   "gravity": 24.79,
+   "meanRadius": 69911.0,
+   "dimension": "",
+   "sideralOrbit": 4332.589,
+   "sideralRotation": 9.925,
+   "aroundPlanet": null,
+   "discoveredBy": "",
+   "discoveryDate": "",
+   "axialTilt": 3.12,
+   "avgTemp": 165,
+   "bodyType": "Planet"
+  },
+  {
+   "id": "saturne",
+   "name": "Saturne",
+   "englishName": "Saturn",
+   "isPlanet": true,
+   "moons": [
+    {
+     "moon": "Mimas",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/mimas"
+    },
+    {
+     "moon": "Encelade",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/encelade"
+    },
+    {
+     "moon": "Téthys",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/tethys"
+    },
+    {
+     "moon": "Dioné",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/dione"
+    },
+    {
+     "moon": "Rhéa",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/rhea"
+    },
+    {
+     "moon": "Titan",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/titan"
+    },
+    {
+     "moon": "Hypérion",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/hyperion"
+    },
+    {
+     "moon": "Japet",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/japet"
+    },
+    {
+     "moon": "Phœbé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/phoebe"
+    },
+    {
+     "moon": "Janus",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/janus"
+    },
+    {
+     "moon": "Epiméthée",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/epimethee"
+    },
+    {
+     "moon": "Hélène",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/helene"
+    },
+    {
+     "moon": "Télesto",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/telesto"
+    },
+    {
+     "moon": "Calypso",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/calypso"
+    },
+    {
+     "moon": "Atlas",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/atlas"
+    },
+    {
+     "moon": "Prométhée",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/promethee"
+    },
+    {
+     "moon": "Pandore",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/pandore"
+    },
+    {
+     "moon": "Pan",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/pan"
+    },
+    {
+     "moon": "Ymir",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/ymir"
+    },
+    {
+     "moon": "Paaliaq",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/paaliaq"
+    },
+    {
+     "moon": "Tarvos",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/tarvos"
+    },
+    {
+     "moon": "Ijiraq",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/ijiraq"
+    },
+    {
+     "moon": "Suttungr",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/suttungr"
+    },
+    {
+     "moon": "Kiviuq",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/kiviuq"
+    },
+    {
+     "moon": "Mundilfari",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/mundilfari"
+    },
+    {
+     "moon": "Albiorix",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/albiorix"
+    },
+    {
+     "moon": "Skathi",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/skathi"
+    },
+    {
+     "moon": "Erriapo",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/erriapo"
+    },
+    {
+     "moon": "Siarnaq",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/siarnaq"
+    },
+    {
+     "moon": "Thrymr",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/thrymr"
+    },
+    {
+     "moon": "Narvi",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/narvi"
+    },
+    {
+     "moon": "Méthone",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/methone"
+    },
+    {
+     "moon": "Pallène",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/pallene"
+    },
+    {
+     "moon": "Pollux",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/pollux"
+    },
+    {
+     "moon": "Daphnis",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/daphnis"
+    },
+    {
+     "moon": "Aegir",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/aegir"
+    },
+    {
+     "moon": "Bebhionn",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/bebhionn"
+    },
+    {
+     "moon": "Bergelmir",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/bergelmir"
+    },
+    {
+     "moon": "Bestla",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/bestla"
+    },
+    {
+     "moon": "Farbauti",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/farbauti"
+    },
+    {
+     "moon": "Fenrir",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/fenrir"
+    },
+    {
+     "moon": "Fornjot",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/fornjot"
+    },
+    {
+     "moon": "Hati",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/hati"
+    },
+    {
+     "moon": "Hyrrokkin",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/hyrrokkin"
+    },
+    {
+     "moon": "Kari",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/kari"
+    },
+    {
+     "moon": "Loge",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/loge"
+    },
+    {
+     "moon": "Skoll",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/skoll"
+    },
+    {
+     "moon": "Surtur",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/surtur"
+    },
+    {
+     "moon": "Anthé",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/anthe"
+    },
+    {
+     "moon": "Jarnsaxa",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/jarnsaxa"
+    },
+    {
+     "moon": "Greip",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/greip"
+    },
+    {
+     "moon": "Tarqeq",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/tarqeq"
+    },
+    {
+     "moon": "Égéon",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/egeon"
+    },
+    {
+     "moon": "Angrboda",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/angrboda"
+    },
+    {
+     "moon": "Gridr",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/gridr"
+    },
+    {
+     "moon": "Skrymir",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/skrymir"
+    },
+    {
+     "moon": "Gerd",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/gerd"
+    },
+    {
+     "moon": "Eggther",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/eggther"
+    },
+    {
+     "moon": "Beli",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/beli"
+    },
+    {
+     "moon": "Gunnlod",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/gunnlod"
+    },
+    {
+     "moon": "Thiazzi",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/thiazzi"
+    },
+    {
+     "moon": "Alvaldi",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/alvaldi"
+    },
+    {
+     "moon": "Geirrod",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/geirrod"
+    }
+   ],
+   "semimajorAxis": 1426666422,
+   "eccentricity": 0.0565,
+   "inclination": 2.485,
+   "mass": {
+    "massValue": 5.68336,
+    "massExponent": 26
+   },
+   "density": 0.6871,
+   "gravity": 10.44,
+   "meanRadius": 58232.0,
+   "dimension": "",
+   "sideralOrbit": 10759.22,
+   "sideralRotation": 10.656,
+   "aroundPlanet": null,
+   "discoveredBy": "",
+   "discoveryDate": "",
+   "axialTilt": 26.73,
+   "avgTemp": 134,
+   "bodyType": "Planet"
+  },
+  {
+   "id": "uranus",
+   "name": "Uranus",
+   "englishName": "Uranus",
+   "isPlanet": true,
+   "moons": [
+    {
+     "moon": "Ariel",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/ariel"
+    },
+    {
+     "moon": "Umbriel",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/umbriel"
+    },
+    {
+     "moon": "Titania",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/titania"
+    },
+    {
+     "moon": "Obéron",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/oberon"
+    },
+    {
+     "moon": "Miranda",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/miranda"
+    },
+    {
+     "moon": "Cordélia",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/cordelia"
+    },
+    {
+     "moon": "Ophélie",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/ophelia"
+    },
+    {
+     "moon": "Bianca",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/bianca"
+    },
+    {
+     "moon": "Cressida",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/cressida"
+    },
+    {
+     "moon": "Desdémone",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/desdemona"
+    },
+    {
+     "moon": "Juliette",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/juliet"
+    },
+    {
+     "moon": "Portia",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/portia"
+    },
+    {
+     "moon": "Rosalinde",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/rosalind"
+    },
+    {
+     "moon": "Belinda",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/belinda"
+    },
+    {
+     "moon": "Puck",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/puck"
+    },
+    {
+     "moon": "Caliban",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/caliban"
+    },
+    {
+     "moon": "Sycorax",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/sycorax"
+    },
+    {
+     "moon": "Prospero",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/prospero"
+    },
+    {
+     "moon": "Setebos",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/setebos"
+    },
+    {
+     "moon": "Stephano",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/stephano"
+    },
+    {
+     "moon": "Trinculo",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/trinculo"
+    },
+    {
+     "moon": "Francisco",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/francisco"
+    },
+    {
+     "moon": "Margaret",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/margaret"
+    },
+    {
+     "moon": "Ferdinand",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/ferdinand"
+    },
+    {
+     "moon": "Perdita",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/perdita"
+    },
+    {
+     "moon": "Mab",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/mab"
+    },
+    {
+     "moon": "Cupid",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/cupid"
+    }
+   ],
+   "semimajorAxis": 2870658186,
+   "eccentricity": 0.0457,
+   "inclination": 0.772,
+   "mass": {
+    "massValue": 8.68127,
+    "massExponent": 25
+   },
+   "density": 1.27,
+   "gravity": 8.87,
+   "meanRadius": 25362.0,
+   "dimension": "",
+   "sideralOrbit": 30685.4,
+   "sideralRotation": -17.24,
+   "aroundPlanet": null,
+   "discoveredBy": "William Herschel",
+   "discoveryDate": "13/03/1781",
+   "axialTilt": 97.77,
+   "avgTemp": 76,
+   "bodyType": "Planet"
+  },
+  {
+   "id": "neptune",
+   "name": "Neptune",
+   "englishName": "Neptune",
+   "isPlanet": true,
+   "moons": [
+    {
+     "moon": "Triton",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/triton"
+    },
+    {
+     "moon": "Néreïde",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/nereide"
+    },
+    {
+     "moon": "Naïade",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/naiade"
+    },
+    {
+     "moon": "Thalassa",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/thalassa"
+    },
+    {
+     "moon": "Despina",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/despina"
+    },
+    {
+     "moon": "Galatée",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/galatee"
+    },
+    {
+     "moon": "Larissa",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/larissa"
+    },
+    {
+     "moon": "Protée",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/protee"
+    },
+    {
+     "moon": "Halimède",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/halimede"
+    },
+    {
+     "moon": "Psamathée",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/psamathee"
+    },
+    {
+     "moon": "Sao",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/sao"
+    },
+    {
+     "moon": "Laomédie",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/laomedie"
+    },
+    {
+     "moon": "Néso",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/neso"
+    },
+    {
+     "moon": "Hippocampe",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/hippocampe"
+    }
+   ],
+   "semimajorAxis": 4498396441,
+   "eccentricity": 0.0113,
+   "inclination": 1.769,
+   "mass": {
+    "massValue": 1.02413,
+    "massExponent": 26
+   },
+   "density": 1.638,
+   "gravity": 11.15,
+   "meanRadius": 24622.0,
+   "dimension": "",
+   "sideralOrbit": 60189.0,
+   "sideralRotation": 16.11,
+   "aroundPlanet": null,
+   "discoveredBy": "Urbain Le Verrier, John Couch Adams, Johann Galle",
+   "discoveryDate": "23/09/1846",
+   "axialTilt": 28.3,
+   "avgTemp": 55,
+   "bodyType": "Planet"
+  },
+  {
+   "id": "pluton",
+   "name": "Pluton",
+   "englishName": "Pluto",
+   "isPlanet": false,
+   "moons": [
+    {
+     "moon": "Charon",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/charon"
+    },
+    {
+     "moon": "Nix",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/nix"
+    },
+    {
+     "moon": "Hydra",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/hydra"
+    },
+    {
+     "moon": "Kerberos",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/kerberos"
+    },
+    {
+     "moon": "Styx",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/styx"
+    }
+   ],
+   "semimajorAxis": 5906440628,
+   "eccentricity": 0.2488,
+   "inclination": 17.16,
+   "mass": {
+    "massValue": 1.303,
+    "massExponent": 22
+   },
+   "density": 1.89,
+   "gravity": 0.62,
+   "meanRadius": 1188.3,
+   "dimension": "",
+   "sideralOrbit": 90465.0,
+   "sideralRotation": -153.2928,
+   "aroundPlanet": null,
+   "discoveredBy": "Clyde W. Tombaugh",
+   "discoveryDate": "18/02/1930",
+   "axialTilt": 122.5,
+   "avgTemp": 44,
+   "bodyType": "Dwarf Planet"
+  },
+  {
+   "id": "ceres",
+   "name": "(1) Cérès",
+   "englishName": "1 Ceres",
+   "isPlanet": false,
+   "moons": null,
+   "semimajorAxis": 414010000,
+   "eccentricity": 0.07582,
+   "inclination": 10.593,
+   "mass": {
+    "massValue": 9.393,
+    "massExponent": 20
+   },
+   "density": 2.161,
+   "gravity": 0.28,
+   "meanRadius": 476.2,
+   "dimension": "",
+   "sideralOrbit": 1681.63,
+   "sideralRotation": 9.07,
+   "aroundPlanet": null,
+   "discoveredBy": "Giuseppe Piazzi",
+   "discoveryDate": "01/01/1801",
+   "axialTilt": 3,
+   "avgTemp": 168,
+   "bodyType": "Asteroid"
+  },
+  {
+   "id": "vesta",
+   "name": "(4) Vesta",
+   "englishName": "4 Vesta",
+   "isPlanet": false,
+   "moons": null,
+   "semimajorAxis": 353343000,
+   "eccentricity": 0.0893,
+   "inclination": 7.1337,
+   "mass": {
+    "massValue": 2.7,
+    "massExponent": 20
+   },
+   "density": 1.0,
+   "gravity": 0.0,
+   "meanRadius": 265.0,
+   "dimension": "560x544x454",
+   "sideralOrbit": 1325.886,
+   "sideralRotation": 0.0,
+   "aroundPlanet": null,
+   "discoveredBy": "H. W. Olbers",
+   "discoveryDate": "29/03/1807",
+   "axialTilt": 0,
+   "avgTemp": 0,
+   "bodyType": "Asteroid"
+  },
+  {
+   "id": "pallas",
+   "name": "(2) Pallas",
+   "englishName": "2 Pallas",
+   "isPlanet": false,
+   "moons": null,
+   "semimajorAxis": 414717000,
+   "eccentricity": 0.231,
+   "inclination": 0.0,
+   "mass": {
+    "massValue": 2.11,
+    "massExponent": 20
+   },
+   "density": 1.0,
+   "gravity": 0.0,
+   "meanRadius": 545.0,
+   "dimension": "582x556x500",
+   "sideralOrbit": 1685.927,
+   "sideralRotation": 0.0,
+   "aroundPlanet": null,
+   "discoveredBy": "Heinrich Olbers",
+   "discoveryDate": "28/03/1802",
+   "axialTilt": 0,
+   "avgTemp": 0,
+   "bodyType": "Asteroid"
+  },
+  {
+   "id": "hygie",
+   "name": "(10) Hygie",
+   "englishName": "10 Hygiea",
+   "isPlanet": false,
+   "moons": null,
+   "semimajorAxis": 469345000,
+   "eccentricity": 0.119,
+   "inclination": 3.83,
+   "mass": {
+    "massValue": 1.0,
+    "massExponent": 20
+   },
+   "density": 1.0,
+   "gravity": 0.0,
+   "meanRadius": 203.6,
+   "dimension": "",
+   "sideralOrbit": 2029.776,
+   "sideralRotation": 0.0,
+   "aroundPlanet": null,
+   "discoveredBy": "Annibale de Gasparis",
+   "discoveryDate": "12/04/1849",
+   "axialTilt": 0,
+   "avgTemp": 0,
+   "bodyType": "Asteroid"
+  },
+  {
+   "id": "eugenia",
+   "name": "(45) Eugénie",
+   "englishName": "45 Eugenia",
+   "isPlanet": false,
+   "moons": [
+    {
+     "moon": "Petit-Prince",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/petitprince"
+    }
+   ],
+   "semimajorAxis": 406934000,
+   "eccentricity": 0.082,
+   "inclination": 6.61,
+   "mass": {
+    "massValue": 6.21,
+    "massExponent": 18
+   },
+   "density": 1.0,
+   "gravity": 0.0,
+   "meanRadius": 107.3,
+   "dimension": "",
+   "sideralOrbit": 1638.654,
+   "sideralRotation": 5.76,
+   "aroundPlanet": null,
+   "discoveredBy": "Hermann Goldschmidt",
+   "discoveryDate": "27/06/1857",
+   "axialTilt": 0,
+   "avgTemp": 0,
+   "bodyType": "Asteroid"
+  },
+  {
+   "id": "junon",
+   "name": "(3) Junon",
+   "englishName": "3 Juno",
+   "isPlanet": false,
+   "moons": null,
+   "semimajorAxis": 399480000,
+   "eccentricity": 0.2568,
+   "inclination": 12.963,
+   "mass": {
+    "massValue": 2.82,
+    "massExponent": 19
+   },
+   "density": 1.0,
+   "gravity": 0.0,
+   "meanRadius": 120.0,
+   "dimension": "290x240x190",
+   "sideralOrbit": 1593.926,
+   "sideralRotation": 0.0,
+   "aroundPlanet": null,
+   "discoveredBy": "Karl L. Harding",
+   "discoveryDate": "12/01/1804",
+   "axialTilt": 0,
+   "avgTemp": 0,
+   "bodyType": "Asteroid"
+  },
+  {
+   "id": "iris",
+   "name": "(7) Iris",
+   "englishName": "7 Iris",
+   "isPlanet": false,
+   "moons": null,
+   "semimajorAxis": 357019000,
+   "eccentricity": 0.23,
+   "inclination": 5.523,
+   "mass": {
+    "massValue": 8.4,
+    "massExponent": 18
+   },
+   "density": 1.0,
+   "gravity": 0.0,
+   "meanRadius": 100.0,
+   "dimension": "",
+   "sideralOrbit": 1346.628,
+   "sideralRotation": 0.0,
+   "aroundPlanet": null,
+   "discoveredBy": "John Russell Hind",
+   "discoveryDate": "13/08/1847",
+   "axialTilt": 0,
+   "avgTemp": 0,
+   "bodyType": "Asteroid"
+  },
+  {
+   "id": "hebe",
+   "name": "(6) Hébé",
+   "englishName": "6 Hebe",
+   "isPlanet": false,
+   "moons": null,
+   "semimajorAxis": 362959000,
+   "eccentricity": 0.201,
+   "inclination": 14.765,
+   "mass": {
+    "massValue": 6.7,
+    "massExponent": 18
+   },
+   "density": 1.0,
+   "gravity": 0.0,
+   "meanRadius": 92.3,
+   "dimension": "",
+   "sideralOrbit": 1380.373,
+   "sideralRotation": 0.0,
+   "aroundPlanet": null,
+   "discoveredBy": "Karl Ludwig Hencke",
+   "discoveryDate": "01/07/1847",
+   "axialTilt": 0,
+   "avgTemp": 0,
+   "bodyType": "Asteroid"
+  },
+  {
+   "id": "eros",
+   "name": "(433) Éros",
+   "englishName": "433 Eros",
+   "isPlanet": false,
+   "moons": null,
+   "semimajorAxis": 218155000,
+   "eccentricity": 0.2229,
+   "inclination": 10.8294,
+   "mass": {
+    "massValue": 7.2,
+    "massExponent": 15
+   },
+   "density": 1.0,
+   "gravity": 0.0,
+   "meanRadius": 0.0,
+   "dimension": "33x13x13",
+   "sideralOrbit": 643.219,
+   "sideralRotation": 0.0,
+   "aroundPlanet": null,
+   "discoveredBy": "Gustav Witt",
+   "discoveryDate": "13/08/1898",
+   "axialTilt": 0,
+   "avgTemp": 0,
+   "bodyType": "Asteroid"
+  },
+  {
+   "id": "mathilde",
+   "name": "(253) Mathilde",
+   "englishName": "253 Mathilde",
+   "isPlanet": false,
+   "moons": null,
+   "semimajorAxis": 395900000,
+   "eccentricity": 0.266,
+   "inclination": 6.738,
+   "mass": {
+    "massValue": 1.03,
+    "massExponent": 17
+   },
+   "density": 1.0,
+   "gravity": 0.0,
+   "meanRadius": 0.0,
+   "dimension": "66x48x46",
+   "sideralOrbit": 1572.491,
+   "sideralRotation": 0.0,
+   "aroundPlanet": null,
+   "discoveredBy": "Johann Palisa",
+   "discoveryDate": "12/11/1885",
+   "axialTilt": 0,
+   "avgTemp": 0,
+   "bodyType": "Asteroid"
+  },
+  {
+   "id": "kleopatra",
+   "name": "(216) Kléopatra",
+   "englishName": "216 Kleopatra",
+   "isPlanet": false,
+   "moons": [
+    {
+     "moon": "Alexhélios",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/alexhelios"
+    },
+    {
+     "moon": "Cléoséléné",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/cleoselene"
+    }
+   ],
+   "semimajorAxis": 417796000,
+   "eccentricity": 0.252,
+   "inclination": 13.099,
+   "mass": {
+    "massValue": 3.0,
+    "massExponent": 18
+   },
+   "density": 1.0,
+   "gravity": 0.0,
+   "meanRadius": 0.0,
+   "dimension": "217 × 94 × 81",
+   "sideralOrbit": 1707.0,
+   "sideralRotation": 0.0,
+   "aroundPlanet": null,
+   "discoveredBy": "Johann Palisa",
+   "discoveryDate": "10/04/1880",
+   "axialTilt": 0,
+   "avgTemp": 0,
+   "bodyType": "Asteroid"
+  },
+  {
+   "id": "sylvia",
+   "name": "(87) Sylvia",
+   "englishName": "87 Sylvia",
+   "isPlanet": false,
+   "moons": [
+    {
+     "moon": "Rémus",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/remus"
+    },
+    {
+     "moon": "Romulus",
+     "rel": "https://api.le-systeme-solaire.net/rest/bodies/romulus"
+    }
+   ],
+   "semimajorAxis": 522135000,
+   "eccentricity": 0.08,
+   "inclination": 10.856,
+   "mass": {
+    "massValue": 1.478,
+    "massExponent": 19
+   },
+   "density": 1.0,
+   "gravity": 0.0,
+   "meanRadius": 0.0,
+   "dimension": "384x264x232",
+   "sideralOrbit": 2381.639,
+   "sideralRotation": 0.0,
+   "aroundPlanet": null,
+   "discoveredBy": "Norman Robert Pogson",
+   "discoveryDate": "16/05/1866",
+   "axialTilt": 0,
+   "avgTemp": 0,
+   "bodyType": "Asteroid"
+  }
+ ]
+}

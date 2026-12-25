@@ -23,9 +23,11 @@ function setup() {
     const onHover = jest.fn();
     const onGalaxyDrag = jest.fn();
     const onZoom = jest.fn();
+    const onPinch = jest.fn();
+    const onPinchEnd = jest.fn();
     const clock = { t: 0 };
-    const input = new PointerInput(element, { getObjects: () => [mesh], camera, onHover, onClick, onGalaxyDrag, onZoom, now: () => clock.t });
-    return { element, input, onClick, onHover, onGalaxyDrag, onZoom, clock };
+    const input = new PointerInput(element, { getObjects: () => [mesh], camera, onHover, onClick, onGalaxyDrag, onZoom, onPinch, onPinchEnd, now: () => clock.t });
+    return { element, input, onClick, onHover, onGalaxyDrag, onZoom, onPinch, onPinchEnd, clock };
 }
 
 describe('PointerInput', () => {
@@ -123,16 +125,30 @@ describe('PointerInput', () => {
         input.dispose();
     });
 
-    test('pincement : adouci (40 px de rapprochement ≈ un cran)', () => {
-        const { element, input, onZoom } = setup();
+    test('pincement : rapport des écarts, sans plafond ; élan à la fin du geste, jamais de clic', () => {
+        const { element, input, onZoom, onClick, onPinch, onPinchEnd, clock } = setup();
         const touch = (type, d) => {
-            const e = new Event(type, { cancelable: true });
-            e.touches = [{ clientX: 400 - d / 2, clientY: 300 }, { clientX: 400 + d / 2, clientY: 300 }];
+            const e = new Event(type);
+            e.touches = d == null ? [] : [{ clientX: 400 - d / 2, clientY: 300 }, { clientX: 400 + d / 2, clientY: 300 }];
             element.dispatchEvent(e);
         };
+        const finger = (type, id, x) => {
+            const e = pointer(type, x, 300);
+            Object.defineProperties(e, { pointerType: { value: 'touch' }, pointerId: { value: id } });
+            element.dispatchEvent(e);
+        };
+        finger('pointerdown', 1, 400);
+        finger('pointerdown', 2, 400);
         touch('touchstart', 200);
-        touch('touchmove', 160);
-        expect(onZoom.mock.calls.at(-1)[2]).toBeCloseTo(1, 5);
+        clock.t = 16;
+        touch('touchmove', 250);
+        expect(onPinch).toHaveBeenLastCalledWith(expect.closeTo(0), expect.closeTo(0), 0.8);
+        touch('touchend');
+        expect(onPinchEnd.mock.calls[0][2]).toBeLessThan(0); // continue vers l'avant
+        finger('pointerup', 2, 400);
+        finger('pointerup', 1, 400);
+        expect(onClick).not.toHaveBeenCalled();
+        expect(onZoom).not.toHaveBeenCalled();
         input.dispose();
     });
 
